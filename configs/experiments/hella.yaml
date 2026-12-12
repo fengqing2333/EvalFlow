@@ -1,0 +1,8 @@
+task: hellaswag
+size: 200
+model: 410m
+step: step143000
+dtype: float32
+batch: 1
+shard: 50
+seed: 42

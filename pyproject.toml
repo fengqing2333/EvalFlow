@@ -8,6 +8,16 @@ dependencies = [
   "transformers>=4.55,<5",
   "datasets>=3.6,<4",
   "pyyaml>=6",
+  "typer>=0.29.3",
+  "numpy>=2.4.6",
+  "scipy>=1.17.1",
+  "statsmodels>=0.15.0",
+  "scikit-learn>=1.9.1",
+  "plotly>=7.2.0",
+  "jinja2>=3.1.6",
+  "pillow>=13.0.0",
+  "pytest>=9.2.0",
+  "pyarrow>=26.0.1",
 ]
 
 [tool.uv]
@@ -20,3 +30,16 @@ torch = { index = "cu128" }
 name = "cu128"
 url = "https://download.pytorch.org/whl/cu128"
 explicit = true
+
+[project.scripts]
+evalflow = "evalflow.cli:app"
+
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+pythonpath = ["scripts","src"]
