@@ -60,7 +60,13 @@ def summarize():
     data=[load(OUT/f"{m}-{t}-full.json") for m in ("410m","2.8b") for t in ("arc","hella")]
     for i in (0,1):
         from evalflow.core import read_plan
-        check(read_plan(data[i]["ids"][0])["manifest"]==read_plan(data[i+2]["ids"][0])["manifest"],"Mismatched scale samples")
+        for left,right in zip(data[i]["ids"],data[i+2]["ids"],strict=True):
+            a,b=read_plan(left),read_plan(right)
+            for field in ("manifest","template","engine","adapter","dataset","lock","framework"):
+                check(a[field]==b[field],"Scale comparison mismatch: "+field)
+            for field in ("step","dtype","batch","task","seed","size"):
+                check(a["config"][field]==b["config"][field],"Scale setup mismatch")
+            check(load(ROOT/left/"status.json")["tokenizer"]==load(ROOT/right/"status.json")["tokenizer"],"Tokenizer mismatch")
     adjust([d["results"][0] for d in data])
     save(OUT/"full.json",dict(pairs=[p for d in data for p in d["pairs"]],experiments=data))
 

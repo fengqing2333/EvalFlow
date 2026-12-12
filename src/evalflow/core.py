@@ -12,6 +12,12 @@ CACHE = Path(".cache")
 LARGE = {"step10000":"835c7474e2032ea69643f0ade8244a105ec626fd",
          "step50000":"1936c7c2953079ceb4d564e0a01f0086bae5aab5",
          "step143000":"dbe7ae300a54abcdc475a33907b3dff81d25709f"}
+WEIGHTS = {
+    "step10000": {"model-00001-of-00002.safetensors":"35f6b56457c0067eac1ba6cbd2e9e18e25c58821a885d6d09c7716881d01f53d",
+                  "model-00002-of-00002.safetensors":"aed89396c44b2202715d0f83a4af8d993c7c776beeb5c3145069486d6f755a6f"},
+    "step50000": {"pytorch_model.bin":"73468bb90e734f887b040b8a8175afd9b545b89e26dc9aac06332eaa8dd577c0"},
+    "step143000": {"pytorch_model.bin":"a294bfcf6ff2c091091d04489a3f1c233b4106d74201e152a01f492d24e6fbaf"},
+}
 HELLA = "218ec52e09a7e7462a5400043bb9a69a41d06b76"
 
 
@@ -110,9 +116,9 @@ def freeze(cfg):
     path=CACHE/commit
     if cfg["model"]=="2.8b":
         path=path/"original"
-        weight=next(f["lfs"]["sha256"] for f in load(path.parent/"source.json")["siblings"] if f["rfilename"]=="pytorch_model.bin")
+        weight=WEIGHTS[cfg["step"]]
     else:
-        weight=base["weight_sha256"][cfg["step"]]
+        weight={"model.safetensors":base["weight_sha256"][cfg["step"]]}
     files=digest([checksum(path/f) for f in ("config.json","tokenizer.json","tokenizer_config.json","special_tokens_map.json")])
     return dict(config=cfg,commit=commit,weight=weight,files=files,dataset=rev,template=template,manifest=digest(rows),
                 eligible=len(valid),samples=rows,framework=version("lm-eval"),

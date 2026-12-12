@@ -2,12 +2,12 @@
 from datetime import datetime, timezone
 from time import perf_counter
 import math
-import os
+import hashlib
 from filelock import FileLock
 
 from .core import ROOT,CACHE,adapter,load,save,check,digest,checksum,read_plan
 from pathlib import Path
-import yaml
+
 
 
 def recompute(scores, choices, gold):
@@ -114,17 +114,29 @@ def run(plan,state,interrupt):
     large=cfg["model"]=="2.8b"
     if large:
         path=path/"original"
-    weights=path/("pytorch_model.bin" if large else "model.safetensors")
-    check(checksum(weights)==plan["weight"],"Weight checksum mismatch")
+    for name,expected in plan["weight"].items():
+        check(checksum(path/name)==expected,"Weight checksum mismatch")
+    if len(plan["weight"])>1:
+        index=path/"model.safetensors.index.json"
+        check(hashlib.sha1(f"blob {index.stat().st_size}\0".encode()+index.read_bytes()).hexdigest()=="183d0c627eaca8fa9c66df2cb641358026702fcc","Invalid index digest")
+        check(set(load(index)["weight_map"].values())==set(plan["weight"]),"Unexpected shards")
+        check(not (path/"model.safetensors").exists(),"Ambiguous standalone checkpoint")
     check(digest([checksum(path/f) for f in ("config.json","tokenizer.json","tokenizer_config.json","special_tokens_map.json")])==plan["files"],"Model files changed")
     torch.cuda.reset_peak_memory_stats()
     start=perf_counter()
-    model=HFLM(pretrained=path.as_posix(),device="cuda:0",batch_size=cfg["batch"],
-               dtype=cfg["dtype"],use_safetensors=not large,trust_remote_code=False)
+    # One tokenizer across stages. Some older branches omit prefix token metadata.
+    tokenizer=CACHE/"bba6a464f54bbf08fc174cfb351d9794d58af21d"
+    from tokenizers import Tokenizer
+    check(Tokenizer.from_file(str(path/"tokenizer.json")).to_str()==
+          Tokenizer.from_file(str(tokenizer/"tokenizer.json")).to_str(),"Vocabulary mismatch")
+    model=HFLM(pretrained=path.as_posix(),tokenizer=tokenizer.as_posix(),device="cuda:0",batch_size=cfg["batch"],
+               dtype=cfg["dtype"],use_safetensors="pytorch_model.bin" not in plan["weight"],trust_remote_code=False)
     torch.cuda.synchronize()
     check(Path(model.model.config._name_or_path).resolve()==path.resolve() and
           all(p.is_cuda and p.dtype==getattr(torch,cfg["dtype"]) for p in model.model.parameters()),"Model mismatch")
-    state.update(load_seconds=perf_counter()-start,device=torch.cuda.get_device_name(),
+    check(digest(model.tokenizer.backend_tokenizer.to_str())=="6f45022dafe4413a750f5c0e3357a03c782d35d8f6e337a1355a93da9a61e078"
+          and model.prefix_token_id==0,"Unexpected tokenizer")
+    state.update(tokenizer_commit=tokenizer.name,load_seconds=perf_counter()-start,device=torch.cuda.get_device_name(),
                  tokenizer=digest(model.tokenizer.backend_tokenizer.to_str()),
                  architecture=[getattr(model.model.config,k) for k in ("hidden_size","num_hidden_layers","num_attention_heads","vocab_size")],
                  tensor=digest(model.model.get_input_embeddings().weight[:16].float().tolist()),
