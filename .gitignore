@@ -1,0 +1,25 @@
+# Local workspace notes
+AGENTS.md
+.local/
+*.local.md
+
+# Credentials and per-machine settings
+.env
+.env.*
+!.env.example
+.venv/
+__pycache__/
+.pytest_cache/
+.ipynb_checkpoints/
+
+# Local inputs and experiment outputs
+/runs/
+/artifacts/
+/outputs/
+/checkpoints/
+/.cache/
+/data/raw/
+*.log
+*.sqlite
+*.sqlite3
+*.safetensors

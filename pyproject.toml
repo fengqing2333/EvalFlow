@@ -1,0 +1,22 @@
+[project]
+name = "evalflow"
+version = "0.1.0"
+requires-python = ">=3.11,<3.12"
+dependencies = [
+  "torch==2.8.0+cu128",
+  "lm-eval[hf]>=0.4.9,<0.5",
+  "transformers>=4.55,<5",
+  "datasets>=3.6,<4",
+  "pyyaml>=6",
+]
+
+[tool.uv]
+environments = ["sys_platform == 'win32' and platform_machine == 'AMD64'"]
+
+[tool.uv.sources]
+torch = { index = "cu128" }
+
+[[tool.uv.index]]
+name = "cu128"
+url = "https://download.pytorch.org/whl/cu128"
+explicit = true
