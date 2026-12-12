@@ -43,3 +43,6 @@ where = ["src"]
 
 [tool.pytest.ini_options]
 pythonpath = ["scripts","src"]
+
+[tool.setuptools.package-data]
+evalflow = ["report.html"]
