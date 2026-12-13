@@ -106,7 +106,9 @@ def analyze(rows):
 if __name__=="__main__":
     p=argparse.ArgumentParser()
     p.add_argument("mode",choices=["prepare","smoke","formal"])
-    p.add_argument("--labels",type=Path)
+    source=p.add_mutually_exclusive_group()
+    source.add_argument("--labels",type=Path)
+    source.add_argument("--audit",type=Path)
     args=p.parse_args()
     rows,images=prepare()
     if args.mode=="prepare":
@@ -115,7 +117,13 @@ if __name__=="__main__":
         save(OUT/"smoke-v2.json",analyze(trial(rows[:10],images,OUT/"pilot-v2")))
     else:
         check(load(OUT/"plan.json")==rows[10:],"Changed manifest")
-        labels=[r["scores"]["依赖"] for r in read_review("vision",args.labels)]
+        if args.audit:
+            from annotate import merge
+            labels,annotation=merge(rows[10:],args.audit)
+        else:
+            check(args.labels,"Provide --labels or --audit")
+            labels=[r["scores"]["依赖"] for r in read_review("vision",args.labels)]
+            annotation=dict(method="human")
         save(OUT/"labels.json",labels)
         results=trial(rows[10:],images,OUT/"formal")
-        save(OUT/"report.json",dict(total=analyze(results),by_label={k:analyze([r for r,t in zip(results,labels) if t==k]) for k in set(labels)}))
+        save(OUT/"report.json",dict(annotation=annotation,total=analyze(results),by_label={k:analyze([r for r,t in zip(results,labels) if t==k]) for k in set(labels)}))

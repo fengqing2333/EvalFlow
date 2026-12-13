@@ -79,6 +79,18 @@ $r=(Get-ChildItem runs/smoke/step143000 -Directory -Filter '*_limit' | Sort-Obje
 .venv/Scripts/python scripts/vision.py formal --labels vision-review.json
 ~~~
 
+### 可选的图像依赖机器预标注
+
+默认流程支持全人工标注。已配置 Claude Code 的用户也可选择以下流程。命令会通过当前服务商发送公开题干、选项和原图，可能消耗额度。请先确认服务商允许该用途。脚本按 `ark-code-latest` 校验返回的路由名，底层模型由控制台决定。复现时请另记实际模型，运行期间不要切换路由。
+
+~~~powershell
+.venv/Scripts/python scripts/annotate.py --send-public 100
+# 打开 artifacts/review/vision-audit.html，独立复核并导出，替换下方文件名
+.venv/Scripts/python scripts/vision.py formal --audit vision-audit-export.json
+~~~
+
+每批 10 题，纯文字与图文各一次独立会话。请求排除参考答案和错配图。用 `--send-public 10` 可先试一批。重跑复用相同路由名、提示词和输入的缓存。底层模型改变时请先另存并移走 artifacts/vision/annotation。复核表混排全部分歧或不确定题，以及从其余题中以种子 42 随机抽取的最多 20 题。复核结果优先，其余保留机器标签。报告的 annotation.matches 和 sampled 只描述一致子集的抽检，不能解释为总体准确率或中文 Judge 的人机一致率。
+
 ## 上游与复现边界
 
 [EleutherAI lm-evaluation-harness](https://github.com/EleutherAI/lm-evaluation-harness) 提供任务模板、原生似然推理和评分。[Pythia](https://github.com/EleutherAI/pythia) 提供训练阶段权重。公开任务来自 [ARC](https://huggingface.co/datasets/allenai/ai2_arc)、[HellaSwag](https://huggingface.co/datasets/Rowan/hellaswag)、[ScienceQA](https://huggingface.co/datasets/derek-thomas/ScienceQA) 和 [MT-Bench-ZH](https://huggingface.co/datasets/GeneZC/MT-Bench-ZH)。扩展推理采用 [SmolVLM](https://huggingface.co/HuggingFaceTB/SmolVLM-500M-Instruct) 与 [Qwen](https://huggingface.co/Qwen)。使用前请核对对应许可。

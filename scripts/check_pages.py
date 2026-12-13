@@ -1,4 +1,5 @@
 """Optional offline UI integration test using a separate Playwright environment."""
+import json
 from pathlib import Path
 from playwright.sync_api import sync_playwright
 
@@ -21,7 +22,8 @@ with sync_playwright() as p:
         print(path)
     for path in Path("artifacts/review").glob("*.html"):
         page.goto(path.resolve().as_uri())
-        assert page.locator("article").count()=={"judge":60,"vision":100}[path.stem]
+        count = len(json.loads(path.with_name(path.stem+"-items.json").read_bytes()))
+        assert page.locator("article").count()=={"judge":60,"vision":100,"vision-audit":count}[path.stem]
         page.locator("article").first.locator("label").first.click()
         page.reload()
         assert page.locator("input:checked").count()==1

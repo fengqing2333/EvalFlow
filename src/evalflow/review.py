@@ -10,9 +10,14 @@ RUBRIC="""各维度独立评分。正确性看事实与计算，遵循看具体�
 
 
 def form(name,rows):
-    visual=name=="vision"
+    visual=name in ("vision","vision-audit")
     title="图片依赖预标注" if visual else "中文回答独立盲评"
     help_text=("仅判断回答问题是否需要看图。请在查看任何推理结果之前完成。" if visual else RUBRIC)
+    if name=="vision-audit":
+        title="图片依赖盲审抽检"
+        help_text=("请忽略题末要求填写选项字母的指令。只判断是否必须看图。"
+                   "凭题干、选项和一般科学知识就能唯一作答，选「文字足够」。"
+                   "需要从这张图读取特定信息，选「必须看图」。题意不清或材料缺失，选「无法确定」。")
     key=name+"-"+digest(rows)[:16]
     save(DIR/(name+"-items.json"),rows)
     cards=[]
@@ -58,7 +63,7 @@ def read_review(name,path):
     record=load(path)
     check(record["key"]==name+"-"+digest(rows)[:16],"Wrong review set")
     check(len(record["rows"])==len(rows),"Incomplete review")
-    opts=["必须看图","文字足够","无法确定"] if name=="vision" else list("12345")
+    opts=["必须看图","文字足够","无法确定"] if name in ("vision","vision-audit") else list("12345")
     for item,r in zip(rows,record["rows"]):
         check(set(r["scores"])==set(item["fields"]) and all(v in opts for v in r["scores"].values()),"Invalid rating")
     return record["rows"]
