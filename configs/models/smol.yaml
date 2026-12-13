@@ -1,0 +1,25 @@
+# SmolLM2-1.7B 中间检查点 · 三个阶段。使用自己的分词器（不声明 tokenizer 即为 self）。
+id: smol
+name: SmolLM2-1.7B
+repo: HuggingFaceTB/SmolLM2-1.7B-intermediate-checkpoints
+arch: llama
+dtypes: [float16]
+# 缓存目录带 source.json 下载凭据，加载前核对 revision 一致。
+source_manifest: true
+# 完整性补强：model.safetensors 必须是登记时的确切大小。
+size_check:
+  file: model.safetensors
+  bytes: 3422777952
+steps:
+  step-125000:
+    revision: 47001ef69312fd851cd3c9a9212f324b5360b35d
+    files:
+      model.safetensors: ab49d1747c0bc7552ec2adf18930e79e872c0705255484c22d327361aeca335c
+  step-2500000:
+    revision: 86ba3d9deabedb1bdf2a0902fd09869eee6d6fab
+    files:
+      model.safetensors: 35cf351ff7268ca94d66579fcf9fb40f39898f311153df470f49c2c9514e72f0
+  step-5125000:
+    revision: 4916b26a1d198b4b6ad04b5c381a0f9fb1970aaa
+    files:
+      model.safetensors: 99a9bee819285e74cbb82e78bcad61540dde9531e3b769582f5f442672ba722b

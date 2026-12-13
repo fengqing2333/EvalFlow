@@ -1,0 +1,24 @@
+# Pythia-410M · 三个训练阶段。ID 供实验协议引用，禁止更改。
+id: 410m
+name: Pythia-410M
+repo: EleutherAI/pythia-410m
+arch: gpt_neox
+# 精度支持范围。float32 仅用于精度对照实验。
+dtypes: [float16, float32]
+# 分词器沿用本模型 step143000 目录（410M 与 2.8B 共用 Pythia 分词器）。
+tokenizer:
+  model: 410m
+  step: step143000
+steps:
+  step10000:
+    revision: b012a9e9f9f1da2856656638b545c2a443227022
+    files:
+      model.safetensors: 697128ba5268679b713f18255719000ca6ace1b6c1c7006a4024f2b6f2287cf7
+  step50000:
+    revision: d1b369e44ffd66055c28972040d3f2bc320e5a4e
+    files:
+      model.safetensors: 85a0ac341159a93073069271612de4b77c49179e701ee65d597902ca9925f587
+  step143000:
+    revision: bba6a464f54bbf08fc174cfb351d9794d58af21d
+    files:
+      model.safetensors: 1c88b0bf18293fae0e09c1d978b14b1adb08cb6a83154463133982fe460fcea4

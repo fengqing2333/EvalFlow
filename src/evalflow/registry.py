@@ -1,5 +1,6 @@
 """Immutable text evaluation inputs for the second protocol."""
 
+import re
 from pathlib import Path
 import yaml
 from . import core
@@ -7,11 +8,11 @@ from .core import CACHE, check, digest, checksum, load
 
 base = yaml.safe_load(Path("configs/pythia_arc_easy.yaml").read_bytes())
 extra = yaml.safe_load(Path("configs/v2.yaml").read_bytes())
-models = {
-    "410m": dict(sorted(base["revisions"].items(), key=lambda x: int(x[0][4:]))),
-    "2.8b": core.LARGE,
-    "smol": extra["revisions"],
-}
+MODEL_DIR = Path("configs/models")
+ID_PATTERN = r"[a-z0-9][a-z0-9.-]*"
+REVISION_PATTERN = r"[0-9a-f]{40}"
+SHA_PATTERN = r"[0-9a-f]{64}"
+DTYPES = ("float16", "float32", "bfloat16")
 tasks = {"arc_easy": 2366, "hellaswag": 1000, "openbookqa": 500}
 root = Path("runs/v2")
 out = Path("artifacts/v2")
@@ -24,16 +25,141 @@ files = [
 ]
 
 
+def _field(spec, field, where):
+    value = spec.get(field)
+    check(isinstance(value, str) and value.strip(), f"{where}: missing {field}")
+    return value
+
+
+def load_specs(directory=MODEL_DIR):
+    """Load and validate one model registration per YAML file.
+
+    Each file declares id, name, repo, arch, dtypes and frozen steps
+    (revision + weight sha256). Optional keys: subdir, source_manifest,
+    size_check and a tokenizer reference to another registered model.
+    Stage order is the declared order of the steps mapping.
+    """
+    specs = {}
+    for path in sorted(Path(directory).glob("*.yaml")):
+        where = path.name
+        spec = yaml.safe_load(path.read_bytes())
+        mid = _field(spec, "id", where)
+        check(
+            re.fullmatch(ID_PATTERN, mid) and mid == path.stem,
+            f"{where}: id must be kebab-safe and match the file name",
+        )
+        check(mid not in specs, f"{where}: duplicate id {mid}")
+        _field(spec, "name", mid)
+        _field(spec, "repo", mid)
+        _field(spec, "arch", mid)
+        dtypes = spec.get("dtypes")
+        check(
+            isinstance(dtypes, list)
+            and dtypes
+            and len(set(dtypes)) == len(dtypes)
+            and all(d in DTYPES for d in dtypes),
+            f"{mid}: dtypes must be a non-empty subset of {DTYPES}",
+        )
+        subdir = spec.get("subdir")
+        check(
+            subdir is None
+            or (
+                isinstance(subdir, str)
+                and subdir.strip()
+                and ".." not in Path(subdir).parts
+            ),
+            f"{mid}: subdir must be a safe relative directory",
+        )
+        check(
+            spec.get("source_manifest") in (None, True, False),
+            f"{mid}: source_manifest must be boolean",
+        )
+        size = spec.get("size_check")
+        check(
+            size is None
+            or (
+                isinstance(size, dict)
+                and isinstance(size.get("file"), str)
+                and size.get("file").strip()
+                and isinstance(size.get("bytes"), int)
+                and not isinstance(size.get("bytes"), bool)
+                and size["bytes"] > 0
+            ),
+            f"{mid}: size_check must be {{file, bytes}}",
+        )
+        steps = spec.get("steps")
+        check(isinstance(steps, dict) and steps, f"{mid}: steps missing")
+        for label, step in steps.items():
+            check(isinstance(step, dict), f"{mid}/{label}: malformed step")
+            check(
+                re.fullmatch(REVISION_PATTERN, str(step.get("revision"))),
+                f"{mid}/{label}: revision must be a 40-hex commit",
+            )
+            entries = step.get("files")
+            check(
+                isinstance(entries, dict) and entries,
+                f"{mid}/{label}: weight files missing",
+            )
+            for name, sha in entries.items():
+                check(
+                    isinstance(name, str)
+                    and Path(name).name == name
+                    and re.fullmatch(SHA_PATTERN, str(sha)),
+                    f"{mid}/{label}/{name}: weight entry must be file name and sha256",
+                )
+        specs[mid] = spec
+    check(specs, "No model registered")
+    for mid, spec in specs.items():
+        tok = spec.get("tokenizer")
+        check(
+            tok is None
+            or (
+                isinstance(tok, dict)
+                and tok.get("model") in specs
+                and tok.get("step") in specs[tok["model"]]["steps"]
+            ),
+            f"{mid}: tokenizer reference unresolved",
+        )
+        size = spec.get("size_check")
+        if size is not None:
+            check(
+                all(size["file"] in step["files"] for step in spec["steps"].values()),
+                f"{mid}: size_check file must be a declared weight",
+            )
+    return specs
+
+
+SPECS = load_specs()
+models = {
+    mid: {label: step["revision"] for label, step in spec["steps"].items()}
+    for mid, spec in SPECS.items()
+}
+
+
 def resources(m, s):
-    rev = models[m][s]
-    path = CACHE / rev
-    if m == "2.8b":
-        return path / "original", core.WEIGHTS[s]
-    if m == "410m":
-        return path, {"model.safetensors": base["weight_sha256"][s]}
-    info = load(path / "source.json")
-    check(info["sha"] == rev, "Bad revision")
-    return path, {"model.safetensors": extra["weight_sha256"][s]}
+    spec = SPECS[m]
+    step = spec["steps"][s]
+    path = CACHE / step["revision"]
+    if spec.get("subdir"):
+        path = path / spec["subdir"]
+    if spec.get("source_manifest"):
+        info = load(path / "source.json")
+        check(info["sha"] == step["revision"], "Bad revision")
+    return path, dict(step["files"])
+
+
+def tokenizer_path(m):
+    """Cache directory of the tokenizer registered for model m, or None for self."""
+    tok = SPECS[m].get("tokenizer")
+    if tok is None:
+        return None
+    return CACHE / SPECS[tok["model"]]["steps"][tok["step"]]["revision"]
+
+
+def size_check(m):
+    """Optional exact byte-size integrity check declared by model m."""
+    size = SPECS[m].get("size_check")
+    return None if size is None else (size["file"], size["bytes"])
 
 
 def dataset(t, pilot):
@@ -167,11 +293,12 @@ def model_for(p):
     from tokenizers import Tokenizer
 
     m = p["model"]
+    spec = SPECS[m]
     path, _ = resources(m, p["step"])
-    tok = path if m == "smol" else CACHE / models["410m"]["step143000"]
+    tok = tokenizer_path(m)
+    tok = path if tok is None else tok
     check(
-        load(path / "config.json")["model_type"]
-        == ("llama" if m == "smol" else "gpt_neox"),
+        load(path / "config.json")["model_type"] == spec["arch"],
         "Architecture",
     )
     check(

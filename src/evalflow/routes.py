@@ -85,13 +85,13 @@ def preview(data: Experiment):
         }[data.task]
         if not (CACHE / file[0] / (file[1] + "-00000-of-00001.parquet")).is_file():
             missing.append(data.task)
-    if (
-        data.model != "smol"
-        and not (
-            exp.registry.CACHE / q.models["410m"]["step143000"] / "tokenizer.json"
-        ).is_file()
-    ):
-        missing.append("Pythia tokenizer")
+    from .registry import SPECS, tokenizer_path
+
+    tok = tokenizer_path(data.model)
+    if tok and not (tok / "tokenizer.json").is_file():
+        missing.append(
+            SPECS[SPECS[data.model]["tokenizer"]["model"]]["name"] + " tokenizer"
+        )
     return dict(**plan, preview=digest(plan), missing=missing)
 
 
@@ -208,8 +208,9 @@ def control(id: str, data: Control):
         )
         if data.kind == "precision":
             check(
-                m == "410m" and p["protocol"]["dtype"] == "float16",
-                "Expected 410M FP16",
+                "float32" in exp.registry.SPECS[m]["dtypes"]
+                and p["protocol"]["dtype"] == "float16",
+                "Expected FP16 run of a float32-capable model",
             )
     plan = exp.design(
         m,

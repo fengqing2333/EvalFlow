@@ -11,7 +11,18 @@ from pydantic import BaseModel, ConfigDict
 
 from . import jobs as q
 from .core import HELLA, load
-from .registry import CACHE, base, extra, files, models, resources, tasks
+from .registry import (
+    CACHE,
+    SPECS,
+    base,
+    extra,
+    files,
+    models,
+    resources,
+    size_check,
+    tasks,
+    tokenizer_path,
+)
 from .results import describe, gap, pair
 from .supervisor import Monitor
 
@@ -64,11 +75,11 @@ def job(id):
 def ready(m, s):
     try:
         p, w = resources(m, s)
-        return (
-            bool(w)
-            and all((p / f).is_file() for f in [*files, *w])
-            and (m != "smol" or (p / "model.safetensors").stat().st_size == 3422777952)
-        )
+        ok = bool(w) and all((p / f).is_file() for f in [*files, *w])
+        limit = size_check(m)
+        if ok and limit:
+            ok = (p / limit[0]).stat().st_size == limit[1]
+        return ok
     except (ValueError, KeyError, OSError):
         return False
 
@@ -109,11 +120,10 @@ def preview(cfg: Config):
     }.items():
         if any(v[2] == t for v in runs) and not path.is_file():
             missing.append(t)
-    if (
-        any(v[0] != "smol" for v in runs)
-        and not (CACHE / models["410m"]["step143000"] / "tokenizer.json").is_file()
-    ):
-        missing.append("Pythia tokenizer")
+    for m in sorted({v[0] for v in runs}):
+        tok = tokenizer_path(m)
+        if tok and not (tok / "tokenizer.json").is_file():
+            missing.append(SPECS[SPECS[m]["tokenizer"]["model"]]["name"] + " tokenizer")
     if (
         any(t == "openbookqa" for _, _, t in runs)
         and not (

@@ -162,10 +162,7 @@ def design(model, task, stages, size, seed=42, shard=50, dtype="float16", indice
         0 < size <= n and 1 <= shard <= 500 and 0 <= seed < 2**32,
         "Invalid size, shard or seed",
     )
-    check(
-        dtype == "float16" or (model == "410m" and dtype == "float32"),
-        "Unsupported precision",
-    )
+    check(dtype in registry.SPECS[model]["dtypes"], "Unsupported precision")
     if indices is None:
         indices = (
             list(range(n))

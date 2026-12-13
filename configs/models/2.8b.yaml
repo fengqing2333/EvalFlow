@@ -1,0 +1,25 @@
+# Pythia-2.8B · 三个训练阶段。权重在缓存 revision 目录的 original/ 子目录下。
+id: 2.8b
+name: Pythia-2.8B
+repo: EleutherAI/pythia-2.8b
+arch: gpt_neox
+dtypes: [float16]
+# 共用 Pythia-410M 的分词器目录。
+tokenizer:
+  model: 410m
+  step: step143000
+subdir: original
+steps:
+  step10000:
+    revision: 835c7474e2032ea69643f0ade8244a105ec626fd
+    files:
+      model-00001-of-00002.safetensors: 35f6b56457c0067eac1ba6cbd2e9e18e25c58821a885d6d09c7716881d01f53d
+      model-00002-of-00002.safetensors: aed89396c44b2202715d0f83a4af8d993c7c776beeb5c3145069486d6f755a6f
+  step50000:
+    revision: 1936c7c2953079ceb4d564e0a01f0086bae5aab5
+    files:
+      pytorch_model.bin: 73468bb90e734f887b040b8a8175afd9b545b89e26dc9aac06332eaa8dd577c0
+  step143000:
+    revision: dbe7ae300a54abcdc475a33907b3dff81d25709f
+    files:
+      pytorch_model.bin: a294bfcf6ff2c091091d04489a3f1c233b4106d74201e152a01f492d24e6fbaf
