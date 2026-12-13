@@ -10,6 +10,11 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.11'
+      - name: Recompute published risks with the standard library
+        run: |
+          python scripts/analyze_sampling.py
+          python -I -S scripts/analyze_sampling.py --all --format csv > "$RUNNER_TEMP/sampling.csv"
+          diff -u docs/sampling-results.csv "$RUNNER_TEMP/sampling.csv"
       - run: python -m pip install pytest pyyaml numpy scipy statsmodels scikit-learn pyarrow pillow jinja2 filelock plotly playwright fastapi httpx typer
       - run: python -m pytest -q
       - run: python -m playwright install --with-deps chromium
