@@ -1,3 +1,16 @@
+import {
+  Resources,
+  Designer,
+  ControlDetails,
+  Controls,
+  Pattern,
+  Health,
+  names,
+  phases,
+  stamp,
+  shortTask,
+} from "./workbench";
+import { Trajectories } from "./trajectories";
 import { createRoot } from "react-dom/client";
 import { useState, useEffect, useRef } from "react";
 import {
@@ -9,7 +22,7 @@ import { Button, ConfigProvider, Progress, Empty, Alert } from "antd";
 import * as ec from "echarts";
 import "./style.css";
 type Any = Record<string, any>;
-const offline = import.meta.env.MODE === "offline";
+const offline = ["offline", "public"].includes(import.meta.env.MODE);
 const labels: Any = {
   "410m": "Pythia 410M",
   "2.8b": "Pythia 2.8B",
@@ -106,6 +119,25 @@ function App() {
     enabled: !offline,
     refetchInterval: 4000,
   });
+  const exports = useQuery({
+    queryKey: ["exports"],
+    queryFn: () => api("exports"),
+    enabled: !offline && view === "实验报告",
+  });
+  const health = useQuery({
+    queryKey: ["health"],
+    queryFn: () => api("health"),
+    enabled: !offline,
+    refetchInterval: 3000,
+  });
+  const sets = useQuery({
+    queryKey: ["datasets"],
+    queryFn: () => api("datasets"),
+    enabled: !offline,
+  });
+  sets.data?.forEach(
+    (d) => (labels[d.version] = d.name + " · " + d.version.slice(0, 6)),
+  );
   const list: Any[] = offline ? [] : jobs.data || [],
     completed = list
       .filter(
@@ -115,13 +147,36 @@ function App() {
       .sort(
         (a, b) => Number(b.mode === "formal") - Number(a.mode === "formal"),
       );
-  const id = url.get("id") || completed[0]?.id;
+  const requested = url.get("id");
+  const id = completed.some((j) => j.id === requested)
+    ? requested!
+    : completed[0]?.id;
+  const job = completed.find((j) => j.id === id);
+  const start = Math.floor(idx / 3) * 3;
+  const reset = {
+    code: "",
+    category: "",
+    flag: "",
+    saved: 0,
+    sample: "",
+    tp: 0,
+  };
   const active = list.find((x) => x.status === "running")?.id;
   useEffect(() => {
     if (offline || !active) return;
     const s = new EventSource("/api/v1/jobs/" + active + "/events");
-    s.onmessage = () => jobs.refetch();
-    return () => s.close();
+    let pending = 0;
+    s.onmessage = () => {
+      if (!pending)
+        pending = window.setTimeout(() => {
+          pending = 0;
+          jobs.refetch();
+        }, 250);
+    };
+    return () => {
+      clearTimeout(pending);
+      s.close();
+    };
   }, [active]);
   const report = useQuery({
     queryKey: [
@@ -169,7 +224,15 @@ function App() {
     }
   }
   const choose = (i, id2 = id) =>
-    go({ i, id: id2 || "", view: "对照分析", g: "", page: 0, tag: "" });
+    go({
+      ...reset,
+      i,
+      id: id2 || "",
+      view: "对照分析",
+      g: "",
+      page: 0,
+      tag: "",
+    });
   const select = (v, options, fn) => (
     <select value={v} onChange={(e) => fn(e.target.value)}>
       {options.map(([k, n]) => (
@@ -197,18 +260,37 @@ function App() {
   return (
     <>
       <header>
-        <strong>▥　EvalFlow</strong>
-        <small>V2.0　 /　{offline ? "离线只读" : "本机工作台"}</small>
+        <strong>
+          <span>EF</span> EvalFlow
+        </strong>
+        <small>
+          {offline
+            ? "离线只读"
+            : health.error
+              ? "API 离线"
+              : "本机工作台　 ·　Worker " +
+                (phases[health.data?.phase] || "连接中")}
+        </small>
       </header>
       <nav>
         {(offline
-          ? ["实验总览", "对照分析"]
-          : ["实验总览", "新建评测", "运行中心", "对照分析"]
+          ? ["实验总览", "对照分析", ...(data.research ? ["实验报告"] : [])]
+          : [
+              "实验总览",
+              "资源管理",
+              "新建评测",
+              "运行中心",
+              "对照分析",
+              "变化轨迹",
+              "实验报告",
+            ]
         ).map((v) => (
           <button
             className={view === v ? "on" : ""}
             key={v}
-            onClick={() => go({ view: v })}
+            onClick={() =>
+              go({ view: v, ...(!url.get("id") && id ? { id } : {}) })
+            }
           >
             {v}
           </button>
@@ -218,22 +300,22 @@ function App() {
         <div className="line">
           <h1>{view}</h1>
           {!offline &&
+            ["实验总览", "对照分析", "变化轨迹", "实验报告"].includes(view) &&
             completed.length > 0 &&
             select(
               id,
               completed.map((j) => [
                 j.id,
-                (
-                  {
-                    formal: "正式矩阵",
-                    pilot: "试跑",
-                    replay: "受控复跑",
-                  } as Any
-                )[j.mode] +
+                (j.legacy ? "归档只读 · " : "") +
+                  (names[j.mode] || j.mode) +
+                  " · " +
+                  (j.mode === "formal"
+                    ? "全矩阵"
+                    : j.runs[0][0] + " / " + shortTask(j.runs[0][2], labels)) +
                   " · " +
                   j.id.slice(0, 8),
               ]),
-              (v) => go({ id: v, i: 0, page: 0, g: "", tag: "" }),
+              (v) => go({ ...reset, id: v, i: 0, page: 0, g: "", tag: "" }),
             )}
         </div>
         {(err || jobs.error || cat.error || report.error || samples.error) && (
@@ -242,6 +324,177 @@ function App() {
             title={err || "连接或数据异常，请检查本机服务与运行记录"}
           />
         )}
+        {!offline && ["运行中心", "实验总览"].includes(view) && (
+          <Health health={health.data} error={health.error} />
+        )}
+        {!offline && view === "实验总览" && (
+          <div className="recent">
+            <b>最近实验</b>
+            {list.slice(0, 3).map((j) => (
+              <button
+                key={j.id}
+                onClick={() =>
+                  j.status === "complete"
+                    ? choose(0, j.id)
+                    : go({ view: "运行中心" })
+                }
+              >
+                {names[j.mode]} · {j.id.slice(0, 6)}　{j.done}/{j.total}
+              </button>
+            ))}
+            <button onClick={() => go({ view: "运行中心" })}>
+              异常{" "}
+              {
+                list.filter((j) => ["failed", "interrupted"].includes(j.status))
+                  .length
+              }{" "}
+              ↗
+            </button>
+            <button onClick={() => go({ ...reset,view: "变化轨迹", saved: 1 })}>
+              待复查 ↗
+            </button>
+          </div>
+        )}
+        {!offline && view === "资源管理" && cat.data && (
+          <Resources
+            catalog={cat.data}
+            sets={sets}
+            post={post}
+            labels={labels}
+          />
+        )}
+        {!offline && view === "新建评测" && cat.data && (
+          <Designer
+            catalog={cat.data}
+            sets={sets}
+            post={post}
+            labels={labels}
+          />
+        )}
+        {!offline && view === "运行中心" && (
+          <p>
+            排队 {list.filter((j) => j.status === "queued").length}{" "}
+            项　·　进度仅统计通过校验的分片
+          </p>
+        )}
+        {view === "变化轨迹" && job && job.runs.length >= 3 && (
+          <>
+            <select
+              value={start}
+              onChange={(e) =>
+                go({
+                  ...reset,
+                  i: Number(e.target.value),
+                  page: 0,
+                  g: "",
+                  tag: "",
+                })
+              }
+            >
+              {job.runs.map((r, k) =>
+                k % 3 === 0 ? (
+                  <option key={k} value={k}>
+                    {labels[r[0]]} / {shortTask(r[2], labels)}
+                  </option>
+                ) : null,
+              )}
+            </select>
+            <Trajectories {...{ api, job, start, url, go, post }} />
+          </>
+        )}
+        {view === "变化轨迹" && (!job || job.runs.length < 3) && (
+          <p>请选择一份已完成的三阶段实验。</p>
+        )}
+        {view === "实验报告" &&
+          (offline ? (
+            <>
+              <p>
+                三阶段轨迹按早、中、晚顺序展示。区分真实汇总与对照分析中的模拟逐题示例。
+              </p>
+              {data.research?.map((item, i) => (
+                <section key={i}>
+                  <h2>{item.title}</h2>
+                  <Pattern summary={item.summary} />
+                </section>
+              ))}
+              {data.precision && (
+                <Controls kind="precision" stats={data.precision} />
+              )}
+              <p>地理试验集由 AI 编写与复核，未经独立人审。结果仅作探索。</p>
+            </>
+          ) : (
+            <>
+              <section>
+                <h2>实验来源</h2>
+                <p>
+                  本机报告保留真实逐题证据。公开版包含通过核验的汇总与独立模拟示例。
+                </p>
+                {job && (
+                  <>
+                    <b>
+                      {job.legacy ? "归档只读" : "本机实验"} · {job.id}
+                    </b>
+                    <p>
+                      {stamp(job.created)} · {job.total} 条预测 ·{" "}
+                      {job.config?.dtype || "float16"} · {names[job.mode]}
+                    </p>
+                    {job.parent && (
+                      <Button
+                        onClick={() => go({ ...reset, id: job.parent, i: 0 })}
+                      >
+                        父任务 {job.parent.slice(0, 8)}
+                      </Button>
+                    )}
+                    {job.config && (
+                      <p>
+                        种子 {job.config.seed} · 分片 {job.config.shard} · 协议{" "}
+                        {job.config.protocol}
+                      </p>
+                    )}
+                    {list
+                      .filter((j) => j.parent === id)
+                      .map((j) => (
+                        <Button
+                          key={j.id}
+                          disabled={j.status !== "complete"}
+                          onClick={() => go({ ...reset, id: j.id, i: 0 })}
+                        >
+                          {names[j.mode]} · {j.id.slice(0, 8)}
+                        </Button>
+                      ))}
+                    <p>
+                      <Button onClick={() => window.print()}>
+                        打印本机报告
+                      </Button>
+                    </p>
+                  </>
+                )}
+                {exports.data?.ready ? (
+                  <a href="/api/v1/public">下载已核验的公开合集</a>
+                ) : (
+                  <span>公开合集尚未生成或未通过校验</span>
+                )}
+                　<a href="/api/v1/archive/v1">图文与裁判报告</a>
+              </section>
+              {job && ["precision", "repeat"].includes(job.mode) && (
+                <ControlDetails api={api} job={job} />
+              )}
+              {rows.map((r, i) => (
+                <section key={i}>
+                  <h2>
+                    {labels[r.model]} · {shortTask(r.task, labels)} / {r.a} →{" "}
+                    {r.b}
+                  </h2>
+                  <p>
+                    {r.n} 题 · {pp(r.delta)} · 对变错 {r.B} · 错变对 {r.C} ·{" "}
+                    {r.label}
+                  </p>
+                  <Chart d={r} />
+                  <Button onClick={() => choose(i)}>查看证据</Button>
+                </section>
+              ))}
+            </>
+          ))}
         {!offline && view === "新建评测" && cat.data && (
           <section>
             <h2>选择评测条件</h2>
@@ -323,7 +576,9 @@ function App() {
               <div className="line">
                 <b>
                   {labels[j.runs[j.current || 0][0]]}　
-                  {j.runs[j.current || 0].slice(1).join(" · ")}
+                  {j.runs[j.current || 0][1]} ·{" "}
+                  {shortTask(j.runs[j.current || 0][2], labels)}　
+                  {j.legacy ? "归档只读" : names[j.mode]}
                 </b>
                 <em>
                   {
@@ -347,6 +602,24 @@ function App() {
                 {j.done} / {j.total} 条　·　峰值 {j.peak || "—"} MiB　·　尝试{" "}
                 {j.attempt}　·　{j.id.slice(0, 8)}
               </p>
+              {j.status === "queued" && (
+                <p>
+                  已等候{" "}
+                  {Math.max(0, Math.round(Date.now() / 1000 - j.created))} 秒 ·{" "}
+                  {health.data?.gpu_busy
+                    ? "等待显卡"
+                    : health.data?.online
+                      ? "等待领取"
+                      : "等待 Worker 恢复"}
+                </p>
+              )}
+              {j.status === "running" && (
+                <p>
+                  {phases[j.phase] || "执行中"} · 最近进度{" "}
+                  {stamp(j.progress_at)}
+                </p>
+              )}
+              {j.recovered && <p>租约过期后已自动恢复一次</p>}
               {j.history.map((h, i) => (
                 <small key={i}>
                   #{i + 1} {h.status || "执行中"}{" "}
@@ -396,8 +669,11 @@ function App() {
           <>
             {!offline && rows[0].exported && (
               <a href={"/api/v1/jobs/" + id + "/export"}>
-                下载已核验的公开报告
+                下载该实验的公开报告
               </a>
+            )}
+            {!offline && job && ["precision", "repeat"].includes(job.mode) && (
+              <ControlDetails api={api} job={job} />
             )}
             {rows.length === 27 && (
               <div className="summary">
@@ -438,7 +714,7 @@ function App() {
                     onClick={() => choose(i)}
                   >
                     <small>
-                      {labels[r.model]}　/　{labels[r.task]}
+                      {labels[r.model]}　/　{shortTask(r.task, labels)}
                     </small>
                     <h1 className={r.delta < 0 ? "neg" : ""}>{pp(r.delta)}</h1>
                     <b>{r.label}</b>
@@ -460,13 +736,21 @@ function App() {
                 i,
                 labels[r.model] +
                   " / " +
-                  labels[r.task] +
+                  shortTask(r.task, labels) +
                   " / " +
                   r.a +
                   " → " +
                   r.b,
               ]),
               (v) => choose(v),
+            )}
+            {!offline && job?.runs.length >= 3 && (
+              <Button onClick={() => go({ view: "变化轨迹", id })}>
+                查看三阶段轨迹
+              </Button>
+            )}
+            {!offline && job && ["precision", "repeat"].includes(job.mode) && (
+              <ControlDetails api={api} job={job} />
             )}
             <section>
               <div className="line">
@@ -477,7 +761,7 @@ function App() {
                   <Button
                     onClick={() => post("jobs/" + id + "/replay?index=" + idx)}
                   >
-                    受控复跑
+                    {job?.legacy ? "选取样本建立新基线" : "受控复跑"}
                   </Button>
                 )}
               </div>
@@ -514,9 +798,11 @@ function App() {
                 表示模型预测。按原始对数似然评分，数值越大越优。
               </p>
               <p>
-                告警需同时满足变化 ≤ −1 pp、区间上界 &lt; 0、Holm p &lt;
-                0.05。归一化变化 {pp(d.norm_delta)}，仍错但换选项{" "}
-                {d.wrong_changed} 题。
+                {d.holm != null
+                  ? "告警需同时满足变化 ≤ −1 pp、区间上界 < 0、Holm p < 0.05。"
+                  : "探索对照，未纳入正式告警。"}
+                归一化变化 {pp(d.norm_delta)}，仍错但换选项 {d.wrong_changed}{" "}
+                题。
               </p>
               {["", "A", "B", "C", "D"].map((g, i) => (
                 <Button

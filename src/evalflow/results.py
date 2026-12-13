@@ -1,8 +1,10 @@
-from .jobs import collect, root, models, tasks, spec
-from .core import digest, load, check
-from .analysis import paired
 import numpy as np
 from statsmodels.stats.multitest import multipletests
+
+from .analysis import paired
+from .core import check, digest, load
+from .jobs import collect, models, spec
+from .jobs import folder as location
 
 
 def alert(delta, upper, adjusted):
@@ -17,7 +19,7 @@ def gap(row):
 def pair(j, l, r):
     data = []
     for i in (l, r):
-        folder = root / j["id"] / str(i)
+        folder = location(j) / str(i)
         p, rows = collect(folder)
         state = load(folder / "model.json")
         check(state["plan"] == digest(p), "Plan identity")
@@ -80,8 +82,11 @@ def summarize(j):
     if full:
         check(j["runs"] == spec(None, None, None, None, True), "Missing family")
     result = []
-    for i in range(0, len(j["runs"]), 3 if full else 2):
-        for l, r in [(i, i + 2), (i, i + 1), (i + 1, i + 2)] if full else [(i, i + 1)]:
+    triples = full or len(j["runs"]) == 3
+    for i in range(0, len(j["runs"]), 3 if triples else 2):
+        for l, r in (
+            [(i, i + 2), (i, i + 1), (i + 1, i + 2)] if triples else [(i, i + 1)]
+        ):
             m, a, t = j["runs"][l]
             stats = describe(*pair(j, l, r))[0]
             stats.update(
@@ -99,4 +104,10 @@ def summarize(j):
                 if d["delta"] < 0
                 else "未见整体下降",
             )
+    if j["mode"] in ("precision", "repeat"):
+        from .diagnosis import control_summary
+
+        result[0]["controls"] = [
+            {k: v for k, v in r.items() if k != "details"} for r in control_summary(j)
+        ]
     return result

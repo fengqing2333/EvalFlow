@@ -22,4 +22,8 @@ jobs:
       - run: python scripts/export_v2.py --fixture
         env:
           PYTHONPATH: src
-      - run: python scripts/check_v2.py --offline
+      - run: python scripts/check_v2.py --offline --fixture
+      - run: python scripts/export_v3.py --fixture
+        env:
+          PYTHONPATH: src
+      - run: python scripts/check_v3.py --offline --fixture

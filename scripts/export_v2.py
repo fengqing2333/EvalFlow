@@ -73,35 +73,41 @@ def demo():
     return examples
 
 
+def fixture():
+    from evalflow.results import describe
+
+    rows = demo()
+
+    def sample(r):
+        return dict(
+            r,
+            correct=int(r["gold"] == r["prediction"]),
+            norm_correct=int(r["gold"] == r["prediction"]),
+            norm_prediction=r["prediction"],
+        )
+
+    report = [
+        dict(
+            describe(*[[sample(x[k]) for x in rows] for k in ("left", "right")])[0],
+            model="410m",
+            task="arc_easy",
+            a="step10000",
+            b="step143000",
+            l=0,
+            r=1,
+            label="探索对照",
+        )
+    ]
+    return report
+
+
 if __name__ == "__main__":
     if sys.argv[1] == "--fixture":
-        from evalflow.results import describe
-
-        rows = demo()
-
-        def sample(r):
-            return dict(
-                r,
-                correct=int(r["gold"] == r["prediction"]),
-                norm_correct=int(r["gold"] == r["prediction"]),
-                norm_prediction=r["prediction"],
-            )
-
-        report = [
-            dict(
-                describe(*[[sample(x[k]) for x in rows] for k in ("left", "right")])[0],
-                model="410m",
-                task="arc_easy",
-                a="step10000",
-                b="step143000",
-                l=0,
-                r=1,
-                label="探索对照",
-            )
-        ]
+        report = fixture()
     else:
-        path = root / sys.argv[1]
-        j = load(path / "job.json")
+        from evalflow import jobs as q
+        j = q.lookup(sys.argv[1])
+        path = q.folder(j)
         check(j["status"] == "complete" and j["mode"] == "formal", "Formal only")
         report = summarize(j)
         check(load(path / "report.json") == report, "Changed statistics")
@@ -119,11 +125,14 @@ if __name__ == "__main__":
             "build",
             "--mode",
             "offline",
+            *(["--outDir","../artifacts/v3/fixture-v2"] if sys.argv[1] == "--fixture" else []),
         ],
         cwd="web",
         check=True,
     )
     target = out / "public/index.html"
+    if sys.argv[1] == "--fixture":
+        target=Path("artifacts/v3/fixture-v2/index.html")
     html = target.read_text(encoding="utf8")
     html = html.replace(
         '<html lang="zh-CN">',

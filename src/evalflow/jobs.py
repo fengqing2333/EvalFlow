@@ -1,11 +1,47 @@
 """Durable local jobs. Only a single worker owns the execution lock."""
 
-import sqlite3, time, uuid, threading, traceback, os
+import sqlite3, time, uuid, threading, traceback
+from pathlib import Path
+from .supervisor import heartbeat
 from contextlib import contextmanager
-from filelock import FileLock, Timeout
-from .registry import root, out, gpu, models, tasks, freeze, model_for
+from filelock import FileLock
+from .registry import root as legacy, gpu, models, tasks, freeze, model_for
 from .core import load, save, checksum, digest, check, encode
 from .engine import infer, validate_rows
+
+
+root = Path("runs/v3")
+out = Path("artifacts/v3")
+
+
+def folder(j):
+    return (legacy if j.get("legacy") else root) / j["id"]
+
+
+def history():
+    if root != Path("runs/v3"):
+        return []
+    result = []
+    for path in legacy.glob("*/job.json"):
+        j = load(path)
+        if path.parent.name == j["id"] and j["status"] == "complete":
+            result.append(dict(j, legacy=True))
+    return sorted(result, key=lambda j: j["created"], reverse=True)
+
+
+def lookup(id):
+    if (
+        root == Path("runs/v3")
+        and len(id) == 32
+        and all(c in "0123456789abcdef" for c in id)
+    ):
+        path = legacy / id / "job.json"
+        if path.is_file():
+            j = load(path)
+            check(j["id"] == id and j["status"] == "complete", "Incomplete archive")
+            return dict(j, legacy=True)
+    with db() as c:
+        return read(c, id)
 
 
 @contextmanager
@@ -51,7 +87,7 @@ def listing():
     with db() as c:
         return [
             read(c, r[0]) for r in c.execute("select id from jobs order by rowid desc")
-        ]
+        ] + history()
 
 
 def spec(m, t, a, b, formal=False):
@@ -68,11 +104,13 @@ def spec(m, t, a, b, formal=False):
     return [[m, a, t], [m, b, t]]
 
 
-def submit(key, runs, mode="pilot", parent=None, indices=None):
+def submit(key, runs, mode="pilot", parent=None, indices=None, config=None):
     check(0 < len(key) <= 100, "Invalid key")
     with db() as c:
         row = c.execute("select id from jobs where request=?", (key,)).fetchone()
         args = dict(runs=runs, mode=mode, parent=parent, indices=indices)
+        if config is not None:
+            args["config"] = config
         if row:
             j = read(c, row[0])
             check(all(j[k] == v for k, v in args.items()), "Request conflict")
@@ -86,7 +124,13 @@ def submit(key, runs, mode="pilot", parent=None, indices=None):
             history=[],
             done=0,
             total=sum(
-                len(indices) if indices else 10 if mode == "pilot" else tasks[t]
+                config["size"]
+                if config
+                else len(indices)
+                if indices
+                else 10
+                if mode == "pilot"
+                else tasks[t]
                 for m, s, t in runs
             ),
             **args,
@@ -112,7 +156,7 @@ def control(id, action):
         return j
 
 
-def claim():
+def claim(recover=False):
     with db() as c:
         for row in c.execute("select id from jobs order by rowid").fetchall():
             j = read(c, row[0])
@@ -120,7 +164,12 @@ def claim():
                 j["status"] in ("running", "validating", "stopping")
                 and j["lease"] < time.time()
             ):
-                j.update(status="interrupted")
+                stopping = j["status"] == "stopping"
+                j["history"][-1].update(end=time.time(), status="interrupted")
+                if recover and not stopping and not j.get("recovered"):
+                    j.update(status="queued", recovered=True, phase="recovering")
+                else:
+                    j.update(status="stopped" if stopping else "interrupted")
                 put(c, j)
             if j["status"] == "queued":
                 j.update(
@@ -149,6 +198,8 @@ def update(j, **kw):
         )
         if current["status"] == "stopping" and kw.get("status") != "stopped":
             raise Stop
+        if "done" in kw:
+            current["progress_at"] = time.time()
         current.update(kw, lease=time.time() + 60)
         if kw.get("status") in ("complete", "stopped", "failed"):
             current["history"][-1].update(end=time.time(), status=kw["status"])
@@ -185,15 +236,22 @@ def execute(j):
     done = 0
     for k, (m, s, t) in enumerate(j["runs"]):
         folder = base / str(k)
-        update(j, current=k)
+        update(j, current=k, phase="checking")
         start = time.time()
-        p, task = freeze(m, s, t, j["mode"] == "pilot", j["indices"])
+        if "config" in j:
+            from .experiments import prepare
+
+            p, task = prepare(j, k)
+        else:
+            p, task = freeze(m, s, t, j["mode"] == "pilot", j["indices"])
         path = folder / "plan.json"
         if path.exists():
             check(load(path) == p, "Plan changed")
         else:
             save(path, p)
+        update(j, phase="loading")
         model, state = model_for(p)
+        update(j, phase="inference")
         state.update(load=time.time() - start, plan=digest(p))
         save(folder / "model.json", state)
         size = p["protocol"]["shard"]
@@ -217,12 +275,13 @@ def execute(j):
                     (j["id"], k, i, checksum(f)),
                 )
             update(j, done=done, peak=round(torch.cuda.max_memory_allocated() / 2**20))
+        state["peak"] = round(torch.cuda.max_memory_allocated() / 2**20)
         del model
         torch.cuda.empty_cache()
         collect(folder)
         state.update(seconds=time.time() - start)
         save(folder / "model.json", state)
-    update(j, status="validating")
+    update(j, status="validating", phase="validating")
     check(done == j["total"], "Coverage")
     from .results import summarize
 
@@ -235,10 +294,12 @@ def work(once=False):
 
     offline(False)
     root.mkdir(exist_ok=True, parents=True)
-    with FileLock(str(out.parent / "worker.lock"), timeout=0):
+    with FileLock(str(out.parent / "worker.lock"), timeout=0), heartbeat(out) as state:
         while True:
+            state["phase"] = "waiting_gpu"
             with FileLock(str(gpu)):
-                j = claim()
+                j = claim(recover=True)
+                state["phase"] = "working" if j else "idle"
                 if j:
                     end = threading.Event()
 

@@ -1,16 +1,38 @@
-import asyncio, secrets
+import asyncio
+import secrets
+import threading
+from contextlib import asynccontextmanager
 from functools import lru_cache
+
 from fastapi import FastAPI, Request
-from fastapi.responses import StreamingResponse, JSONResponse
+from fastapi.responses import JSONResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, ConfigDict
-from . import jobs as q
-from .registry import models, tasks, resources, files, root, CACHE, extra
-from .results import pair, describe, gap
-from .core import load, HELLA
-from .registry import base
 
-app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
+from . import jobs as q
+from .core import HELLA, load
+from .registry import CACHE, base, extra, files, models, resources, tasks
+from .results import describe, gap, pair
+from .supervisor import Monitor
+
+
+@asynccontextmanager
+async def lifespan(app):
+    if not getattr(app.state, "supervise", False):
+        yield
+        return
+    stop = threading.Event()
+    app.state.monitor = Monitor(q.out, q.gpu)
+    thread = threading.Thread(target=app.state.monitor.run, args=(stop,), daemon=True)
+    thread.start()
+    try:
+        yield
+    finally:
+        stop.set()
+        thread.join()
+
+
+app = FastAPI(lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
 token = secrets.token_urlsafe()
 api = "/api/v1"
 
@@ -36,8 +58,7 @@ async def invalid(req, err):
 
 
 def job(id):
-    with q.db() as c:
-        return q.read(c, id)
+    return q.lookup(id)
 
 
 def ready(m, s):
@@ -50,6 +71,12 @@ def ready(m, s):
         )
     except (ValueError, KeyError, OSError):
         return False
+
+
+@app.get(api + "/health")
+def health():
+    monitor = getattr(app.state, "monitor", None) or Monitor(q.out, q.gpu)
+    return monitor.status()
 
 
 @app.get(api + "/catalog")
@@ -151,7 +178,7 @@ def report(id: str):
         return [
             partial(id, i, j["attempt"]) for i in range(0, j.get("current", 0) - 2, 3)
         ]
-    rows = load(root / id / "report.json")
+    rows = load(q.folder(j) / "report.json")
     if j["mode"] == "formal":
         from .registry import out
 
@@ -163,8 +190,8 @@ def report(id: str):
         deviations = []
         for k, records in enumerate((left, right)):
             original = parent["runs"].index(j["runs"][k])
-            p, reference = q.collect(root / parent["id"] / str(original))
-            new = load(root / id / str(k) / "plan.json")
+            p, reference = q.collect(q.folder(parent) / str(original))
+            new = load(q.folder(j) / str(k) / "plan.json")
             if any(
                 new[key] != p[key]
                 for key in ("protocol", "revision", "weights", "template", "files")
@@ -205,9 +232,11 @@ def partial(id, i, attempt):
 
 @app.get(api + "/jobs/{id}/export")
 def export(id: str):
-    from fastapi.responses import FileResponse
-    from .registry import out
     import hashlib
+
+    from fastapi.responses import FileResponse
+
+    from .registry import out
 
     file = out / "public/index.html"
     if job(id)["mode"] != "formal" or not (out / "public/receipt.json").exists():
@@ -235,9 +264,10 @@ def samples(id: str, index: int = 0, group: str = "", tag: str = "", page: int =
     ]
     if page < 0:
         raise ValueError("Invalid page")
+    j = job(id)
     provenance = []
     for k in (d["l"], d["r"]):
-        folder = root / id / str(k)
+        folder = q.folder(j) / str(k)
         plan = load(folder / "plan.json")
         meta = load(folder / "model.json")
         provenance.append(
@@ -254,8 +284,15 @@ def samples(id: str, index: int = 0, group: str = "", tag: str = "", page: int =
     )
 
 
+from .routes import router
+
+app.include_router(router)
+
+
 @app.post(api + "/jobs/{id}/{action}")
 def change(id: str, action: str, index: int = 0):
+    if action not in ("replay", "stop", "resume"):
+        raise ValueError("Invalid action")
     if action != "replay":
         return q.control(id, action)
     j = job(id)
@@ -272,6 +309,13 @@ def change(id: str, action: str, index: int = 0):
         (i for i in range(len(x)) if i not in ids and g[i] in "AD"),
         key=lambda i: -gap(x[i]),
     )[:5]
+    if j.get("legacy"):
+        from .experiments import design, submit
+
+        plan = design(
+            d["model"], d["task"], [d["a"], d["b"]], len(ids), indices=sorted(ids)
+        )
+        return submit(plan, secrets.token_hex(), "baseline", id)
     return q.submit(
         secrets.token_hex(),
         [j["runs"][k] for k in (d["l"], d["r"])],

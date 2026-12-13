@@ -16,7 +16,7 @@ with sync_playwright() as p:
             lambda r: errors.append(r.url) if r.url.startswith("http") else None,
         )
     page.goto(
-        Path("artifacts/v2/public/index.html").resolve().as_uri()
+        Path("artifacts/v3/fixture-v2/index.html" if "--fixture" in sys.argv else "artifacts/v2/public/index.html").resolve().as_uri()
         if offline
         else "http://127.0.0.1:8787"
     )
