@@ -45,4 +45,4 @@ where = ["src"]
 pythonpath = ["scripts","src"]
 
 [tool.setuptools.package-data]
-evalflow = ["report.html"]
+evalflow = ["report.html","report.js","report.css","demo.json"]

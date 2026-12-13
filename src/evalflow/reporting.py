@@ -67,7 +67,7 @@ def pack(ids,public):
             item.pop("groups")
         pairs.append(dict(item,i=i,j=j))
     return dict(label=cfg["model"]+" / "+cfg["task"],config=cfg,manifest=p["manifest"],dataset=p["dataset"],
-                framework=p["framework"],stages=stages,pairs=pairs,data=data)
+                framework=p["framework"],environment={k:load(ROOT/ids[0]/"status.json")[k] for k in ("device","tokenizer","architecture")},stages=stages,pairs=pairs,data=data)
 
 
 def extras(public):
@@ -76,6 +76,19 @@ def extras(public):
     panel,vision=extensions()
     if panel:
         result["panel"]=panel
+        import panel as source
+        items=source.source()
+        scores={source.LOCAL:source.local_scores(items),**{m:source.collect(m,items) for m in source.CLOUD}}
+        if "revised" in panel:
+            reviewed=load(source.ROOT/"reviewed.json")["rows"]
+            from collections import Counter
+            split=source.split(items)
+            panel["edits"]=dict(Counter(k for i,r in zip(split["assisted"],source.review_rows(items,split["assisted"],scores),strict=True)
+                 for k,v in r["median"].items() if reviewed[i]["scores"][k]!=v))
+        result["distribution"]={m:[sum(v==s for r in rows for k,v in r.items() if k in source.FIELDS) for s in range(1,6)] for m,rows in scores.items()}
+        if not public:
+            result["disputes"]=[dict(prompt=x["prompt"],answer=x["answer"],ratings={m:r[i] for m,r in scores.items()})
+                for i,x in enumerate(items) if any(max(r[i][k] for r in scores.values())-min(r[i][k] for r in scores.values())>=2 for k in x["fields"])]
     for key,path in [("judge","judge/agreement"),("stability","judge/stability"),("vision","vision/report"),
                      ("pilot","vision/smoke-v2")]:
         f=Path("artifacts")/(path+".json")
@@ -91,9 +104,10 @@ def extras(public):
         samples=load(Path("artifacts/review/vision-items.json"))
         lookup={row["image"]:sample["image"] for row,sample in zip(load(Path("artifacts/vision/plan.json")),samples,strict=True)}
         result["cases"]=[]
+        labels=load("artifacts/vision/labels.json")
         for row,case in zip(load(Path("artifacts/vision/plan.json")),vision,strict=True):
             check(case["source"]==row,"Vision input mismatch")
-            result["cases"].append(dict(case,picture=lookup[row["image"]],noise=lookup[row["wrong"]]))
+            result["cases"].append(dict(case,label=labels[len(result["cases"])],picture=lookup[row["image"]],noise=lookup[row["wrong"]]))
     return result
 
 
@@ -144,9 +158,54 @@ def build(experiment,public=False):
         for c in changes:
             lines.append(f"- {c['model']} · {c['id']} · batch 1 → {c['batch']}，正确下标 {c['gold']}，原始 {c['base']}，变化后 {c['variant']}")
     payload=dict(datasets=datasets,performance=perf,public=public,extra=extras(public),changes=[] if public else changes)
-    html=Environment(autoescape=True).from_string(Path(__file__).with_name("report.html").read_text(encoding="utf8")).render(payload=payload)
+    return render(payload,lines)
+
+
+def render(payload,lines):
+    from plotly.offline import get_plotlyjs
+    public=payload["public"]
+    root=Path(__file__).parent
+    payload["demo"]=load(root/"demo.json")
+    panel=payload["extra"].get("panel")
+    vision=payload["extra"].get("vision")
+    if panel:
+        lines+=["","## 中文裁判",f"共 {panel['count']} 条回答，其中 {panel['large_gap']} 条至少一个维度相差 2 分以上。"]
+        for pair,fields in panel["pairs"].items():
+            lines.append("- "+pair+" · 加权 κ "+" / ".join(f"{k} {r['kappa']:.3f}" if r["kappa"]!=None else f"{k} 未定义" for k,r in fields.items()))
+        if "ai-reviewed" in panel:
+            lines+=["","参考评分采用 AI 辅助与人工审查，不能当作独立人工金标准。"]
+    if vision:
+        lines+=["","## ScienceQA","", "|分组|题数|纯文字答对|原图答对|错配答对|","|---|---:|---:|---:|---:|"]
+        for name,r in [("全部",vision["total"]),*vision["by_label"].items()]:
+            lines.append("|"+name+"|"+str(r["count"])+"|"+"|".join(str(r["correct"][k]) for k in ("text","image","wrong"))+"|")
+    if public:
+        verify_public(payload)
+    html=Environment(autoescape=True).from_string(Path(__file__).with_name("report.html").read_text(encoding="utf8")).render(
+        payload=payload,style=(root/"report.css").read_text(encoding="utf8"),
+        script=(root/"report.js").read_text(encoding="utf8"),library=get_plotlyjs())
     OUT.mkdir(parents=True,exist_ok=True)
     stem="public" if public else "dashboard"
     (OUT/(stem+".html")).write_text(html,encoding="utf8")
     (OUT/(stem+".md")).write_text("\n".join(lines)+"\n",encoding="utf8")
     print(OUT/(stem+".html"))
+
+def verify_public(payload):
+    check(payload["public"] and not payload["changes"],"Private report")
+    check(set(payload)=={"public","datasets","performance","changes","extra","demo"},"Unknown report section")
+    check(payload["demo"]==load(Path(__file__).with_name("demo.json")),"Unexpected demo")
+    check(set(payload["extra"])<={"distribution","panel","pilot","vision","judge","stability"},"Private evidence")
+    for d in payload["datasets"]:
+        check(not d["data"] and all("groups" not in p for p in d["pairs"]),"Sample evidence")
+        check(set(d["config"])<={"task","model","size","step","batch","dtype","shard","seed","alt","smoke"},"Unexpected config")
+    def walk(value):
+        if isinstance(value,dict):
+            check(not set(value).intersection({"note","raw","answer","prompt","choices","reason","disputes","cases","controls","ratings","scores","samples","path","source","token","secret"}),"Private field")
+            for k,v in value.items():
+                walk(k)
+                walk(v)
+        elif isinstance(value,list):
+            for v in value:
+                walk(v)
+        elif isinstance(value,str):
+            check(not any(t in value.lower() for t in ("data:image","users/","file:/","../",":/","\\",".local/","bearer ","<script")),"Private value")
+    walk({k:v for k,v in payload.items() if k!="demo"})

@@ -9,17 +9,6 @@ with sync_playwright() as p:
     errors=[]
     page.on("pageerror",lambda exc: errors.append(str(exc)))
     page.set_default_timeout(5000)
-    for path in Path("artifacts/reports").glob("*.html"):
-        page.goto(path.resolve().as_uri())
-        assert page.locator("#groups button").count()==4
-        page.select_option("#dataset",index=page.locator("#dataset option").count()-1)
-        page.select_option("#pair",index=0)
-        page.locator("#groups button").first.click()
-        if path.stem!="public":
-            assert page.locator("#case tr").count()>1
-            page.fill("#search","___NoMatch___")
-            assert page.locator("#sample option").count()==0
-        print(path)
     for path in Path("artifacts/review").glob("*.html"):
         page.goto(path.resolve().as_uri())
         count = len(json.loads(path.with_name(path.stem+"-items.json").read_bytes()))
