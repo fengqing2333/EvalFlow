@@ -41,10 +41,14 @@ def accepted(rid,n,expected):
     folder=ROOT/rid/str(n)
     receipt=load(folder/"valid.json")
     check(receipt["run"]==rid and receipt["n"]==n,"Foreign shard")
-    file=folder/receipt["file"]
+    name=receipt["file"]
+    check(Path(name).name==name and name.endswith(".json") and
+          (folder/name).resolve().parent==folder.resolve(),"Invalid shard path")
+    file=folder/name
     check(checksum(file)==receipt["sha256"],"Damaged shard")
     rows=load(file)
     validate_rows(expected,rows)
+    check([x["id"] for x in rows]==[x["id"] for x in expected],"Shard order changed")
     return rows
 
 

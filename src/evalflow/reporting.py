@@ -12,11 +12,22 @@ def performance(path):
     ids=load(path)
     rows=[]
     baseline=collect(ids["1"])
+    base=read_plan(ids["1"])
     for name,rid in ids.items():
         if name=="oom":
             continue
         state=load(ROOT/rid/"status.json")
+        plan=read_plan(rid)
+        check(state["run"]==rid and state["status"]=="complete","Stale performance state")
+        check(all(base[k]==plan[k] for k in ("commit","weight","framework","lock","engine","adapter","dataset","template")),"Different performance evidence")
+        cfg=dict(base["config"])
+        if name.isdigit(): cfg["batch"]=int(name)
+        elif name=="prompt": cfg["alt"]=True
+        elif name=="fp32": cfg["dtype"]="float32"
+        else: raise ValueError("Unknown performance variant")
+        check(cfg==plan["config"],"Performance configuration changed")
         result=collect(rid)
+        check(all((x["choices"],x["gold"])==(y["choices"],y["gold"]) for x,y in zip(baseline,result,strict=True)),"Performance targets changed")
         check([r["id"] for r in baseline]==[r["id"] for r in result],"Performance input mismatch")
         elapsed=state["score_seconds"]
         check(state["scored"]==len(result) and elapsed>0,"Incomplete timing")
@@ -28,6 +39,8 @@ def performance(path):
 
 
 def pack(ids,public):
+    steps=[read_plan(r)["config"]["step"] for r in ids]
+    check(len(steps) in (2,3) and steps==sorted(set(steps),key=lambda x:int(x[4:])),"Stage order")
     stages=[]
     data={}
     for rid in ids:
@@ -59,11 +72,10 @@ def pack(ids,public):
 
 def extras(public):
     result={}
-    for stem in ("reviewed-summary","blind-summary","summary"):
-        panel=Path("artifacts/judge/panel")/(stem+".json")
-        if panel.exists():
-            result["panel"]=load(panel)
-            break
+    from .audit import extensions
+    panel,vision=extensions()
+    if panel:
+        result["panel"]=panel
     for key,path in [("judge","judge/agreement"),("stability","judge/stability"),("vision","vision/report"),
                      ("pilot","vision/smoke-v2")]:
         f=Path("artifacts")/(path+".json")
@@ -79,8 +91,7 @@ def extras(public):
         samples=load(Path("artifacts/review/vision-items.json"))
         lookup={row["image"]:sample["image"] for row,sample in zip(load(Path("artifacts/vision/plan.json")),samples,strict=True)}
         result["cases"]=[]
-        for row in load(Path("artifacts/vision/plan.json")):
-            case=load(Path("artifacts/vision/formal")/(str(row["index"])+".json"))
+        for row,case in zip(load(Path("artifacts/vision/plan.json")),vision,strict=True):
             check(case["source"]==row,"Vision input mismatch")
             result["cases"].append(dict(case,picture=lookup[row["image"]],noise=lookup[row["wrong"]]))
     return result
@@ -115,6 +126,7 @@ def build(experiment,public=False):
     for model in perf:
         ids=load(experiment.parent/(model+"-performance.json"))
         baseline=collect(ids["1"])
+
         for name in ("2","4","8"):
             if name not in ids:
                 continue

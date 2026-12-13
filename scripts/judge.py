@@ -52,13 +52,15 @@ def prompts():
     return items
 
 
-def generate(key):
+def generate(key, subset=None):
     import torch
     from transformers import AutoModelForCausalLM,AutoTokenizer
     path=folder(key)
     tokenizer=AutoTokenizer.from_pretrained(path,local_files_only=True)
     model=AutoModelForCausalLM.from_pretrained(path,local_files_only=True,dtype=torch.float16).eval().cuda()
     for item in prompts():
+        if subset is not None and item["id"] not in subset:
+            continue
         file=OUT/key/(str(item["id"])+".json")
         if file.exists():
             continue
@@ -106,7 +108,7 @@ def chat(item):
     return obj
 
 
-def grade():
+def grade(sample=None):
     import socket
     model,=folder("judge").glob("*q4_k_m-00001*.gguf")
     with socket.socket() as test:
@@ -127,6 +129,8 @@ def grade():
                 raise TimeoutError("Local Judge unavailable")
             items=load(OUT/"map.json")
             jobs=[(f"{rep}-{i}",row) for rep in range(2) for i,row in enumerate(items)]+list(variants())
+            if sample is not None:
+                jobs=[(f"0-{i}",items[i]) for i in sample]
             for code,item in jobs:
                 check(server.poll() is None,"Server stopped")
                 path=OUT/"ratings"/(code+".json")

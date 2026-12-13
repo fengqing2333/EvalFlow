@@ -8,9 +8,10 @@ from .engine import collect
 
 
 def paired(a,b):
-    a,b=np.asarray(a,dtype=int),np.asarray(b,dtype=int)
+    a,b=np.asarray(a),np.asarray(b)
     check(a.shape==b.shape and a.ndim==1 and len(a)>0,"No aligned observations")
     check(np.isin(a,[0,1]).all() and np.isin(b,[0,1]).all(),"Not binary")
+    a,b=a.astype(int),b.astype(int)
     code=2*(1-a)+(1-b)
     counts=np.bincount(code,minlength=4)
     A,B,C,D=counts.tolist()

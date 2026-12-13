@@ -141,4 +141,5 @@ def read_plan(rid):
     check(len(rid)==24 and all(c in "0123456789abcdef" for c in rid),"Invalid run ID")
     plan=load(ROOT/rid/"plan.json")
     check(digest(plan)[:24]==rid,"Invalid plan")
+    check(digest(plan["samples"])==plan["manifest"],"Manifest mismatch")
     return plan

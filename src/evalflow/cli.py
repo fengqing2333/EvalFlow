@@ -8,11 +8,15 @@ import yaml
 from .core import ROOT,CACHE,prepare as freeze,load,save
 from .engine import collect,execute
 
-app=typer.Typer(no_args_is_help=True)
+app=typer.Typer(no_args_is_help=True,invoke_without_command=True)
 
 
 @app.callback()
-def offline():
+def offline(version:bool=typer.Option(False,"--version")):
+    if version:
+        from importlib.metadata import version as release
+        print(release("evalflow"))
+        raise typer.Exit()
     os.environ.update(HF_HOME=str(CACHE.resolve()/"hf"),HF_HUB_OFFLINE="1",
                       HF_DATASETS_OFFLINE="1",TOKENIZERS_PARALLELISM="false")
 
@@ -65,6 +69,14 @@ def compare(experiment:Path=typer.Option(...)):
 
 
 @app.command()
-def report(experiment:Path=typer.Option(...)):
+def audit(experiment:Path=typer.Option(...)):
+    from .audit import audit_experiment
+    audit_experiment(experiment)
+
+
+@app.command()
+def report(experiment:Path=typer.Option(...),mode:str="local"):
+    if mode not in ("public","local"):
+        raise typer.BadParameter("Use public or local")
     from .reporting import build
-    build(experiment)
+    build(experiment,public=mode=="public")

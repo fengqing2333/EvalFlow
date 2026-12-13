@@ -164,7 +164,7 @@ def compare_scores(items, left, right, indices):
     return results
 
 
-def summarize(items, judges, plan, human=None):
+def summarize(items, judges, plan, human=None, *, method=None):
     from itertools import combinations
     from scipy.stats import spearmanr
     ids = range(len(items))
@@ -184,8 +184,9 @@ def summarize(items, judges, plan, human=None):
     report = dict(pairs=pairs, length_rho=length, count=len(items),
                   large_gap=sum(g>=2 for g in gaps), assisted_gap=sum(gaps[i]>=2 for i in plan["assisted"]))
     if human is not None:
-        check(set(human)==set(plan["blind"]), "Only independent ratings permitted")
-        report["independent"] = {m:compare_scores(items,human,r,plan["blind"]) for m,r in judges.items()}
+        check(method in ("independent","ai-reviewed"), "Specify the review method")
+        check(set(human)==set(plan["blind"]), "Unexpected review indices")
+        report[method] = {m:compare_scores(items,human,r,plan["blind"]) for m,r in judges.items()}
     return report
 
 
@@ -193,10 +194,13 @@ def main():
     parser=argparse.ArgumentParser()
     parser.add_argument("--send-anonymous",action="store_true")
     parser.add_argument("--blind",type=Path)
+    parser.add_argument("--review-method",choices=["independent","ai-reviewed"])
     parser.add_argument("--assisted",type=Path)
     parser.add_argument("--prepare-only",action="store_true")
     args=parser.parse_args()
-    check(not args.assisted or args.blind,"Import the independent review first")
+    check(not args.assisted or args.blind,"Import the first review set first")
+    if bool(args.blind)!=bool(args.review_method):
+        parser.error("--blind and --review-method must be supplied together")
     items=source()
     plan=prepare(items)
     blind=review_rows(items,plan["blind"])
@@ -212,15 +216,18 @@ def main():
     people=None
     if args.blind:
         people=import_scores("judge-blind",args.blind,blind,plan["blind"])
-    report=summarize(items,judges,plan,people)
+    report=summarize(items,judges,plan,people,method=args.review_method)
     if args.assisted:
         edited=import_scores("judge-assisted",args.assisted,assisted,plan["assisted"])
-        final=[dict(index=i,method="independent" if i in people else "assisted",
+        final=[dict(index=i,method=args.review_method if i in people else "assisted",
                     scores=(people if i in people else edited)[i]) for i in range(len(items))]
         save(ROOT/"reviewed.json",dict(plan=digest(plan),rows=final))
         report["revised"]=sum(edited[i]!=r["median"] for i,r in zip(plan["assisted"],assisted))
     stem="reviewed-summary" if args.assisted else "blind-summary" if args.blind else "summary"
     save(ROOT/(stem+".json"),report)
+    save(ROOT/"current.json",dict(stem=stem, summary=digest(report), source=digest(items),
+         split=digest(plan), models=list(judges), ratings=digest(judges), rubric=digest(SYSTEM),
+         method=args.review_method, reviewed=digest(final) if args.assisted else None))
     print(stem, report["count"], report["large_gap"], report["assisted_gap"])
 
 

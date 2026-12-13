@@ -120,10 +120,10 @@ DeepSeek 每批 6 条，GLM 每批 3 条并提供逐条 JSON 模板。请求只�
 独立盲评完成后打开 `artifacts/review/judge-assisted.html`。逐条核对三位裁判的理由，可采用各维度中位数并修改，再导出。任一维度的最高分与最低分相差至少 2 分时会提示。将下方文件名替换为实际导出路径。
 
 ~~~powershell
-.venv/Scripts/python scripts/panel.py --blind blind.json --assisted assisted.json
+.venv/Scripts/python scripts/panel.py --blind blind.json --review-method independent --assisted assisted.json
 .venv/Scripts/evalflow report --experiment artifacts/matrix/full.json
 ~~~
 
-所有批次已缓存时，导入无需调用外部模型。只提供 `--blind` 也能单独计算人机一致性。机器两两对照基于全部 60 条回答。独立人机对照严格限定在 20 条盲评分内，40 条辅助复核只用于生成带来源标记的最终记录。输出位于 `artifacts/judge/panel/`，包括机器汇总 `summary.json`、人工复核后汇总 `reviewed-summary.json` 和本机逐条结果 `reviewed.json`。
+所有批次已缓存时，导入无需调用外部模型。导入第一组时必须声明评分方式。只有未借助模型独立完成的评分才用 `--review-method independent`。如使用 AI 辅助评分再由人工审查，请改用 `--review-method ai-reviewed`，报告将单列与复核结果的对照，不计入独立人机一致性。机器两两对照基于全部 60 条回答。独立人机对照严格限定在 20 条盲评分内，40 条辅助复核只用于生成带来源标记的最终记录。输出位于 `artifacts/judge/panel/`，包括机器汇总 `summary.json`、人工复核后汇总 `reviewed-summary.json` 和本机逐条结果 `reviewed.json`。
 
 报告按维度给出完全一致率、相差至多一分的比例、二次加权 κ 和平均绝对分差。平均绝对分差的区间按题目重采样 10,000 次，保留同题两条回答的相关性。独立盲评只有 10 道题，结果用于探索。所有回答均由 Qwen 系列生成，单靠这组实验无法识别同源偏好。长度相关性也不能单独证明裁判偏好长回答。

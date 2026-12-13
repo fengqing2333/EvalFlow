@@ -63,20 +63,21 @@ function draw(){
 }
 function select(){d=db.datasets[$('dataset').selectedIndex];$('pair').replaceChildren(...d.pairs.map(x=>new Option(d.stages[x.i].step+' → '+d.stages[x.j].step)));draw()}
 $('dataset').replaceChildren(...db.datasets.map(d=>new Option(d.label)));$('dataset').onchange=select;$('pair').onchange=draw;
-$('extra').innerHTML='<p>'+(db.extra.judge||db.extra.panel?.independent?'已导入人工盲评':'人工盲评待完成')+' · '+(db.extra.vision?'已完成正式图文对照':'正式图文实验待预标注')+'。pilot 仅为十题试跑。</p><details><summary>展开统计明细</summary><pre>'+esc(JSON.stringify({...db.extra,cases:undefined},null,2))+'</pre></details>';
+$('extra').innerHTML='<p>'+(db.extra.judge||db.extra.panel?.independent?'已导入人工盲评':db.extra.panel?.['ai-reviewed']?'已导入 AI 辅助评分和人工审查结果，暂无独立人评':'人工盲评待完成')+' · '+(db.extra.vision?'已完成正式图文对照':'正式图文实验待预标注')+'。pilot 仅为十题试跑。</p><details><summary>展开统计明细</summary><pre>'+esc(JSON.stringify({...db.extra,cases:undefined},null,2))+'</pre></details>';
 function panelTable(){
  const p=db.extra.panel;if(!p)return;
  const table=groups=>tbl(["裁判","维度","回答数","完全一致","相差至多 1 分","加权 κ","平均绝对分差"],
    Object.entries(groups).flatMap(([name,fields])=>Object.entries(fields).map(([field,s])=>
     [esc(name),esc(field),s.n,pct(s.exact),pct(s.within_one),s.kappa?.toFixed(3)??"—",s.mae.toFixed(2)])));
- const human=p.independent?"<h3>与独立盲评对照 · 10 道题，20 条回答</h3>"+table(p.independent):"";
+ const human=p["ai-reviewed"]?"<h3>与 AI 辅助评分、人工审查结果对照 · 10 道题，20 条回答</h3><p>此处衡量与复核结果的一致程度，不能据此判断裁判与独立人评的一致性。</p>"+table(p["ai-reviewed"]):
+ p.independent?"<h3>与独立盲评对照 · 10 道题，20 条回答</h3>"+table(p.independent):"";
  $("extra").innerHTML="<h2>中文裁判两两对照</h2><p>"+p.count+" 条回答中，"+p.large_gap+" 条至少有一个维度相差 2 分或更多。裁判间一致不代表评分正确。辅助复核不计入人机一致率。</p>"+table(p.pairs)+human+$("extra").innerHTML;
 }
 function judgeTable(){
  const metrics=db.extra.judge||db.extra.stability;if(!metrics)return;
  const entries=Object.entries(metrics).filter(([name,val])=>name.endsWith("-all"));
  const lines=entries.map(([name,v])=>[esc(name.slice(0,-4)),v.stability.n,pct(v.stability.exact),pct(v.human?.exact),v.human?.kappa?.toFixed(3)??"—",v.human?.mae?.toFixed(3)??"—",v.length_rho?.toFixed(3)??"—"]);
- $("extra").innerHTML="<h2>中文独立评分</h2>"+tbl(["维度","数量","机器复评一致率","人机一致率","加权 κ","平均绝对分差","长度相关"],lines)+"<p>相关性只用于筛查。创作题不纳入事实评价。原始控制样本与机器分数留在本地。</p>"+$("extra").innerHTML;
+ $("extra").innerHTML="<h2>本地裁判复评</h2>"+tbl(["维度","数量","机器复评一致率","人机一致率","加权 κ","平均绝对分差","长度相关"],lines)+"<p>相关性只用于筛查。创作题不纳入事实评价。原始控制样本与机器分数留在本地。</p>"+$("extra").innerHTML;
  }
 function visionTable(){
  const v=db.extra.vision;

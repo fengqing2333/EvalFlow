@@ -64,6 +64,10 @@ def parse(text,n):
     return letter if letter and ord(letter)-65<n else None
 
 
+def protocol_id(protocol):
+    return digest(protocol)[:16]
+
+
 def trial(rows,images,dest):
     import torch
     from transformers import AutoProcessor,AutoModelForVision2Seq
@@ -71,6 +75,12 @@ def trial(rows,images,dest):
     processor=AutoProcessor.from_pretrained(MODEL,local_files_only=True)
     processor.image_processor.size={"longest_edge":512}
     model=AutoModelForVision2Seq.from_pretrained(MODEL,dtype=torch.float16,local_files_only=True).eval().cuda()
+    protocol=dict(model=MODEL.name,weights=checksum(MODEL/"model.safetensors"),
+                  processor=digest([checksum(f) for f in sorted(MODEL.glob("*.json"))]),
+                  dtype="float16",edge=512,tokens=8,greedy=True,implementation=checksum(Path(__file__)))
+    tag=protocol_id(protocol)
+    dest=dest/tag
+    save(dest/"protocol.json",protocol)
     results=[]
     for row in rows:
         file=dest/(str(row["index"])+".json")
@@ -93,6 +103,7 @@ def trial(rows,images,dest):
             save(file,entry)
         results.append(entry)
         print(len(results),flush=True)
+    save(dest.parent/"current.json",dict(tag=tag,protocol=protocol,rows=digest(rows),results=digest(results)))
     return results
 
 
@@ -124,6 +135,7 @@ if __name__=="__main__":
             check(args.labels,"Provide --labels or --audit")
             labels=[r["scores"]["依赖"] for r in read_review("vision",args.labels)]
             annotation=dict(method="human")
-        save(OUT/"labels.json",labels)
+
         results=trial(rows[10:],images,OUT/"formal")
-        save(OUT/"report.json",dict(annotation=annotation,total=analyze(results),by_label={k:analyze([r for r,t in zip(results,labels) if t==k]) for k in set(labels)}))
+        save(OUT/"labels.json",labels)
+        save(OUT/"report.json",dict(evidence=digest([load(OUT/"formal/current.json"),labels]),annotation=annotation,total=analyze(results),by_label={k:analyze([r for r,t in zip(results,labels) if t==k]) for k in set(labels)}))

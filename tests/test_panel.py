@@ -67,7 +67,12 @@ def test_separate_forms(tmp_path,monkeypatch):
     save(export,dict(key="judge-blind-"+digest(blind)[:16],
                      rows=[dict(scores={k:"3" for k in r["fields"]}) for r in blind]))
     people=panel.import_scores("judge-blind",export,blind,plan["blind"])
-    report=panel.summarize(items,ratings,plan,people)
+    with pytest.raises(ValueError,match="review method"):
+        panel.summarize(items,ratings,plan,people)
+    assisted_report=panel.summarize(items,ratings,plan,people,method="ai-reviewed")
+    assert "independent" not in assisted_report
+    report=panel.summarize(items,ratings,plan,people,method="independent")
+    assert assisted_report["ai-reviewed"]==report["independent"]
     assert report["large_gap"]==60 and report["assisted_gap"]==40
     assert report["independent"]["3"]["正确性"]["n"]==14
     assert report["independent"]["3"]["表达"]["exact"]==1
@@ -75,7 +80,7 @@ def test_separate_forms(tmp_path,monkeypatch):
     with pytest.raises(ValueError):
         panel.import_scores("judge-assisted",export,assisted,plan["assisted"])
     with pytest.raises(ValueError):
-        panel.summarize(items,ratings,plan,{**people,plan["assisted"][0]:{}})
+        panel.summarize(items,ratings,plan,{**people,plan["assisted"][0]:{}},method="independent")
 
 
 def test_glm_small_batches_and_invalid_response(tmp_path,monkeypatch):
