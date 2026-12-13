@@ -9,7 +9,7 @@ import yaml
 
 
 def fetch(url, dest):
-    subprocess.run(["curl.exe", "-fsSL", "--retry", "3", "-o", str(dest), url], check=True)
+    subprocess.run(["curl.exe", "-fsSL", "--retry", "3", "--speed-limit","1024","--speed-time","60","-C","-", "-o", str(dest), url], check=True)
 
 
 def verify(path, entry):
@@ -34,7 +34,7 @@ def download(config, cache, endpoint, metadata_only=False):
         folder.mkdir(parents=True, exist_ok=True)
         info = folder / "source.json"
         ref = sha if kind == "datasets" else branch
-        fetch(f"{endpoint}/api/{kind}/{repo}/revision/{ref}?blobs=true", info)
+        if not info.exists(): fetch(f"{endpoint}/api/{kind}/{repo}/revision/{ref}?blobs=true", info)
         data = json.loads(info.read_bytes())
         if data["sha"] != sha:
             raise ValueError(f"Revision changed: {branch}")
@@ -43,7 +43,7 @@ def download(config, cache, endpoint, metadata_only=False):
             name = entry["rfilename"]
             if name not in {"config.json", "tokenizer.json", "tokenizer_config.json",
                             "special_tokens_map.json", "ARC-Easy/test-00000-of-00001.parquet",
-                            "model.safetensors"}:
+                            "main/test-00000-of-00001.parquet","main/validation-00000-of-00001.parquet","model.safetensors"}:
                 continue
             if metadata_only and name == "model.safetensors":
                 continue

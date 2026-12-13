@@ -7,7 +7,7 @@
 在 Windows x64、Python 3.11.18、RTX 4070 12 GB 上开发。依赖锁针对 Windows AMD64，推理需要可用的 CUDA 驱动。以下命令在项目根目录的 PowerShell 运行。下载使用 curl.exe，可通过下载脚本的 `--endpoint` 或 `--host` 指定可信 Hugging Face 镜像。模型评测和本地裁判离线推理。可选的机器预标注通过 Claude Code 向外部服务发送公开题面与图片。
 
 ~~~powershell
-uv sync --locked --python 3.11
+uv sync --locked --python 3.11 --extra web
 .venv/Scripts/python -m pytest -q
 .venv/Scripts/python scripts/fetch.py
 .venv/Scripts/evalflow doctor
@@ -133,7 +133,7 @@ DeepSeek 每批 6 条，GLM 每批 3 条并提供逐条 JSON 模板。请求只�
 
 ~~~powershell
 $env:UV_PROJECT_ENVIRONMENT = ".cache/release"
-uv sync --locked --python 3.11
+uv sync --locked --python 3.11 --extra web
 .cache/release/Scripts/python -m pytest -q
 .cache/release/Scripts/evalflow audit --experiment artifacts/matrix/full.json
 .cache/release/Scripts/python scripts/replay.py

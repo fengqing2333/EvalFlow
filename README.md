@@ -2,7 +2,13 @@
 
 [![CPU checks](https://github.com/fengqing2333/EvalFlow/actions/workflows/tests.yml/badge.svg)](https://github.com/fengqing2333/EvalFlow/actions/workflows/tests.yml) ![Python 3.11](https://img.shields.io/badge/Python-3.11-356fa4) [![Release](https://img.shields.io/github/v/release/fengqing2333/EvalFlow)](https://github.com/fengqing2333/EvalFlow/releases)
 
-EvalFlow 是一个在单张 GPU 上运行的评测工具，提供命令行和离线 HTML 报告。它把不同训练阶段的预测按题目对齐，让你能从准确率变化追到具体题目，检查候选得分、答案变化和运行记录。
+EvalFlow 是一个在单张 GPU 上运行的评测工具，提供本机网页工作台、命令行和离线 HTML 报告。它把不同训练阶段的预测按题目对齐，让你能从准确率变化追到具体题目，检查候选得分、答案变化和运行记录。
+
+**[本机工作台与复现指南](docs/workbench.md)** · **[v1 历史报告](docs/report.html)**
+
+在工作台选择基线和候选检查点，提交后可关闭浏览器。重新打开运行中心能查看分片进度、停止或恢复任务。对照页给出准确率变化、配对区间和逐题选项分数。九项主对照完成后统一计算 Holm 校正。
+
+## v1 历史实验
 
 **[下载 v1.0 离线交互报告](https://github.com/fengqing2333/EvalFlow/releases/download/v1.0.0/EvalFlow-v1.0.0-Report.html)**（下载后用浏览器打开） · [实验结果](docs/results.md) · [完整复现指南](docs/reproduce.md) · [示例配置](configs/experiments/arc.yaml)
 

@@ -80,3 +80,33 @@ def report(experiment:Path=typer.Option(...),mode:str="local"):
         raise typer.BadParameter("Use public or local")
     from .reporting import build
     build(experiment,public=mode=="public")
+
+@app.command()
+def worker(once:bool=False):
+    from .jobs import work
+    work(once)
+
+
+@app.command()
+def rebuild():
+    from .jobs import rebuild as restore
+    restore()
+
+
+@app.command()
+def serve(port:int=8787):
+    import sys,subprocess,uvicorn
+    from filelock import FileLock,Timeout
+    from .server import app as server
+    Path("artifacts/v2").mkdir(parents=True,exist_ok=True)
+    try:
+        with FileLock("artifacts/worker.lock",timeout=0):
+            pass
+    except Timeout:
+        pass
+    else:
+        with open("artifacts/v2/worker.log","ab") as log:
+            subprocess.Popen([sys.executable,"-c","from evalflow.jobs import work;work()"],
+                stdin=subprocess.DEVNULL,stdout=log,stderr=log,start_new_session=os.name!="nt",
+                creationflags=0x208 if os.name=="nt" else 0)
+    uvicorn.run(server,host="127.0.0.1",port=port,proxy_headers=False)

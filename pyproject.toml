@@ -1,6 +1,6 @@
 [project]
 name = "evalflow"
-version = "1.0.0"
+version = "2.0.0"
 requires-python = ">=3.11,<3.12"
 dependencies = [
   "torch==2.8.0+cu128",
@@ -46,3 +46,6 @@ pythonpath = ["scripts","src"]
 
 [tool.setuptools.package-data]
 evalflow = ["report.html","report.js","report.css","demo.json"]
+
+[project.optional-dependencies]
+web = ["fastapi", "uvicorn", "httpx"]

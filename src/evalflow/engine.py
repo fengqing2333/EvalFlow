@@ -85,7 +85,7 @@ def now():
 def execute(rid, interrupt=None):
     plan=read_plan(rid)
     root=ROOT/rid
-    with FileLock(str(root/"run.lock"),timeout=0):
+    with FileLock("runs/gpu.lock",timeout=0), FileLock(str(root/"run.lock"),timeout=0):
         attempt=now()
         state=dict(run=rid,attempt=attempt,status="running",started=attempt)
         start=perf_counter()

@@ -25,3 +25,8 @@ __pycache__/
 *.safetensors
 /.idea/
 *.egg-info/
+
+/web/node_modules/
+/web/dist/
+*.sqlite3-*
+/web/public-data.json
