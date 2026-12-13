@@ -1,35 +1,61 @@
-# EvalFlow
+<h1 align="center">EvalFlow</h1>
 
-EvalFlow 是一个在本机运行的大语言模型评测工具。你可以让同一个模型在不同训练阶段回答同一组选择题，比较准确率，再逐题查看模型选了什么、各选项得了多少分。
+<p align="center"><strong>大语言模型训练检查点评测与逐题分析</strong></p>
 
-比如，模型前后两次都答对了 90 道题，答对的是同一批吗？打开「对照分析」，就能分别看到哪些题从对变错、哪些题从错变对。如果还有中间检查点，可以在「变化轨迹」中找出中途答错、后来又答对的题。
+<p align="center">
+  <a href="https://github.com/fengqing2333/EvalFlow/actions/workflows/tests.yml"><img alt="CPU checks" src="https://github.com/fengqing2333/EvalFlow/actions/workflows/tests.yml/badge.svg?branch=main"></a>
+  <a href="https://github.com/fengqing2333/EvalFlow/tree/v4.0.0"><img alt="Version 4.0.0" src="https://img.shields.io/badge/version-4.0.0-2563eb"></a>
+  <img alt="Python 3.11" src="https://img.shields.io/badge/Python-3.11-3776ab">
+</p>
 
-![EvalFlow 工作台展示不同模型在三项选择题任务上的准确率变化](docs/images/workbench.png)
+<p align="center">
+  <a href="#快速开始">快速开始</a> ·
+  <a href="#本地工作台">本地工作台</a> ·
+  <a href="docs/sampling-risk.md">抽样分析</a> ·
+  <a href="docs/architecture.md">系统架构</a> ·
+  <a href="docs/validation-v4.md">复现记录</a>
+</p>
 
-## 只抽 200 题，会把进步看成退步吗？
-
-Pythia-410M 在 ARC-Easy 的 2,366 道题上，从 50k 到 143k 步多答对了 40 题。若两个检查点共用随机抽出的 200 道题，**有 20.72% 的概率看到准确率下降**。把起点换成 10k 步，风险降至 2.44%。
-
-| 训练步数 | 完整题集准确率变化 | 抽样下降 | 抽样打平 |
-|---|---:|---:|---:|
-| 10k → 143k | +5.62 个百分点 | 2.44% | 1.14% |
-| 50k → 143k | +1.69 个百分点 | 20.72% | 6.54% |
-
-在克隆后的仓库根目录，用 Python 3.11 即可复算，无需安装依赖、下载模型或使用 GPU。
-
-```bash
-python scripts/analyze_sampling.py
-```
-
-[算法](src/evalflow/sampling.py) · [穷举测试](tests/test_sampling.py) · [完整结果与适用范围](docs/sampling-risk.md)
+EvalFlow 在同一组选择题上比较同一模型的多个训练检查点。它记录每道题的预测和候选得分，将准确率变化拆成**由错变对**和**由对变错**两部分，并计算只评测部分题目时排名反转的概率。
 
 ## 快速开始
 
-以下命令适用于 Windows PowerShell。请先安装 [uv](https://docs.astral.sh/uv/)、Python 3.11 和 [Node.js](https://nodejs.org/)（含 npm）。本机推理需要支持 CUDA 的 NVIDIA 显卡。首次运行需要联网下载依赖、模型权重和题集。
+用 Python 3.11 从公开汇总计数复算两个检查点对照。仅使用标准库，无需 GPU、模型权重或原始题集。
 
-```powershell
+```bash
 git clone https://github.com/fengqing2333/EvalFlow.git
 cd EvalFlow
+python scripts/analyze_sampling.py
+```
+
+### 示例结果
+
+Pythia-410M 在 ARC-Easy 的 2,366 道题上评测。每组对照从中等概率、无放回抽取 **200 道题**，两个检查点使用同一子集。
+
+| 训练步数 | 错变对 | 对变错 | 全量准确率变化 | 抽样打平概率 | 方向反转概率 |
+|:---|---:|---:|---:|---:|---:|
+| 10k → 143k | 302 | 169 | +5.62 个百分点 | 1.14% | **2.44%** |
+| 50k → 143k | 167 | 127 | +1.69 个百分点 | 6.54% | **20.72%** |
+
+从 50k 到 143k 步，模型在完整题集上净增 40 道正确答案。若只看 200 题，约五分之一的子集会显示准确率下降。这里的概率只描述固定历史预测下的抽样波动。
+
+[算法实现](src/evalflow/sampling.py) · [穷举测试](tests/test_sampling.py) · [完整结果 CSV](docs/sampling-results.csv) · [计算方法与限制](docs/sampling-risk.md)
+
+## 本地工作台
+
+![EvalFlow 工作台中的模型、任务和训练阶段对照](docs/images/workbench.png)
+
+- **配对评测**　固定题集、选项顺序和评分协议，比较两个或三个检查点。支持导入自定义 JSONL 单选题。
+- **逐题追溯**　按正误变化筛选题目，查看各选项得分。例如，`101` 表示早期答对、中期答错、末期重新答对。
+- **中断恢复**　单卡串行执行任务。恢复时校验已完成的分片，只复用通过校验的结果。
+
+### 安装与运行
+
+完整工作台使用 Windows x64、Python 3.11、[uv](https://docs.astral.sh/uv/)、[Node.js 24](https://nodejs.org/) 和支持 CUDA 的 NVIDIA 显卡。首次运行需联网下载依赖、Pythia-410M 权重和 ARC-Easy 题集。
+
+在仓库根目录打开 PowerShell，运行以下命令。
+
+```powershell
 uv sync --locked --python 3.11 --extra web
 npm ci --prefix web
 npm run build --prefix web
@@ -37,28 +63,37 @@ npm run build --prefix web
 .venv/Scripts/evalflow serve
 ```
 
-打开 [本机工作台](http://127.0.0.1:8787/)。上面的下载命令会准备 Pythia 410M 和 ARC-Easy，足够完成第一次试跑。
+打开 [本地工作台](http://127.0.0.1:8787/)，进入 **新建评测 → 两阶段试跑**，选择 Pythia-410M 和 ARC-Easy。用 `step10000` 和 `step143000` 各评测 10 题，完成后在 **对照分析** 中查看 20 条预测。
 
-## 跑一次评测
+自定义题集、完整实验配置和导出说明见[工作台指南](docs/workbench.md)。本机证据文件包含题目和逐题得分，对外分享请使用公开汇总。
 
-1. 在 **新建评测** 中找到「两阶段试跑」，选择 Pythia 410M 和 ARC-Easy，比较 `step10000` 与 `step143000`。
-2. 点击 **预览计划**，确认两个阶段各 10 题，共 20 条预测，然后提交。
-3. 在 **运行中心** 查看进度。关闭浏览器后任务仍会继续，停止后可以恢复并复用已校验的分片。
-4. 完成后点击 **查看对照**，选择「对变错」或「错变对」，查看题目、正确答案和两次预测的候选分数。
+## 实验覆盖范围
 
-## 使用自己的题集
+| 模型 | 训练步数 |
+|:---|:---|
+| Pythia-410M、Pythia-2.8B | 10,000 · 50,000 · 143,000 |
+| SmolLM2-1.7B | 125,000 · 2,500,000 · 5,125,000 |
 
-在 **资源管理** 下载模板，按 UTF-8 编码保存为 JSONL，每行一道单选题。`answer` 从 0 开始，下面的 `1` 表示第二个选项。
+每个模型分别评测 ARC-Easy（2,366 题）、HellaSwag（固定子集 1,000 题）和 OpenBookQA（500 题）。共 **34,794 条预测、27 组检查点对照**。各模型在自己的训练序列内比较。
 
-```json
-{"id":"demo-01","question":"How many sides does a triangle have?","options":["Two","Three","Four","Five"],"answer":1,"category":"Geometry","explanation":"三角形有三条边。","source":"三角形的定义","license":"原创示例","review_status":"approved"}
+从[公开计数](examples/sampling_counts.json)生成全部 126 行结果，包含 50、100、200、500 题及全量抽样。重复的抽样规模只计算一次。
+
+```bash
+python scripts/analyze_sampling.py --all --format csv
 ```
 
-导入后点击 **检查数据**，根据行号修正错误。确认题目和答案已审核后，点击 **冻结版本** 保存这批题目。回到「新建评测」的「自定义实验」，选择题集和训练阶段，设置样本数，预览后提交。
+## 开发与验证
 
-## 复查与导出
+安装工作台依赖后，在仓库根目录运行测试。
 
-- **变化轨迹** 按早、中、晚三个阶段的正误筛选题目。比如 `101` 表示答对、答错、再答对。收藏题目后可在相同条件下复跑，也可用 Pythia 410M 比较 FP16 和 FP32 的预测差异。
-- **实验报告** 可以打印当前报告或导出本机证据。证据文件包含真实题目和逐题分数。对外展示时请使用只含汇总和模拟示例的公开报告。
+```powershell
+.venv/Scripts/python -m pytest -q
+```
 
-[工作台与更多模型的配置](docs/workbench.md) · [评测方法](docs/methodology.md) · [系统架构](docs/architecture.md) · [上游评测框架 lm-evaluation-harness](https://github.com/EleutherAI/lm-evaluation-harness)
+| 模块 | 源码 | 说明 |
+|:---|:---|:---|
+| 任务调度与恢复 | [jobs.py](src/evalflow/jobs.py) · [supervisor.py](src/evalflow/supervisor.py) | [系统架构](docs/architecture.md) |
+| 检查点对照 | [results.py](src/evalflow/results.py) · [diagnosis.py](src/evalflow/diagnosis.py) | [轨迹与精度实验](docs/validation-v3.md) |
+| 抽样风险 | [sampling.py](src/evalflow/sampling.py) · [analyze_sampling.py](scripts/analyze_sampling.py) | [数据与命令行测试](tests/test_sampling_data.py) |
+
+EvalFlow 使用 [EleutherAI 的 lm-evaluation-harness](https://github.com/EleutherAI/lm-evaluation-harness) 构造评测请求并计算指标。题集冻结、分片恢复、配对校验、变化轨迹和抽样风险计算由本仓库实现。
