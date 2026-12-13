@@ -21,7 +21,7 @@ Pythia-410M 在 ARC-Easy 上的准确率从 46.41% 提升到 52.03%。**原来�
 | 分数提升是否稳定？ | 比较原始与长度归一化得分，计算配对 Bootstrap 区间、McNemar 检验和 Holm 校正 |
 | 批量推理改变了什么？ | 对比吞吐量、显存峰值、预测变化和候选分差 |
 | 模型是否利用图片？ | 在同一批 ScienceQA 题上比较纯文字、原图和错配图，按图片依赖程度分组 |
-| 自动裁判与人是否一致？ | 中文回答匿名盲评、机器复评和人机一致性分析。真实人工评分尚待导入 |
+| 自动裁判与人是否一致？ | 三位裁判交叉评分，独立盲评与辅助复核分开统计。真实人工评分尚待导入 |
 
 ## 评测流程
 
@@ -31,11 +31,11 @@ flowchart LR
     B --> C[分片推理与校验]
     C --> D[逐题配对与统计]
     D --> E[离线 HTML 报告]
-    F[中文盲评与本地裁判] --> E
+    F[中文盲评与三裁判对照] --> E
     G[图文对照与标注复核] --> E
 ```
 
-主流程使用 Python、Typer 和 PyTorch。[lm-evaluation-harness](https://github.com/EleutherAI/lm-evaluation-harness) 提供任务模板与原生评分。EvalFlow 负责[冻结计划](src/evalflow/core.py)、[执行与恢复](src/evalflow/engine.py)、[统计分析](src/evalflow/analysis.py)和[报告生成](src/evalflow/reporting.py)。[中文裁判](scripts/judge.py)与[图文评测](scripts/vision.py)通过独立脚本运行。
+主流程使用 Python、Typer 和 PyTorch。[lm-evaluation-harness](https://github.com/EleutherAI/lm-evaluation-harness) 提供任务模板与原生评分。EvalFlow 负责[冻结计划](src/evalflow/core.py)、[执行与恢复](src/evalflow/engine.py)、[统计分析](src/evalflow/analysis.py)和[报告生成](src/evalflow/reporting.py)。[中文裁判](scripts/judge.py)、[三裁判对照](scripts/panel.py)与[图文评测](scripts/vision.py)通过独立脚本运行。
 
 ## 快速开始
 
@@ -59,8 +59,8 @@ uv sync --locked --python 3.11
 | 预训练阶段对照 | Pythia 410M 和 2.8B，三个阶段，ARC-Easy 与 HellaSwag | 12 组共 20,196 条预测，四项首末比较均通过 Holm 校正后的 0.05 阈值 |
 | 批量推理 | Pythia-2.8B，FP16，200 题 | 批大小从 1 增至 8，评分速度从约 14.3 增至 47.2 题/秒，有 1 题预测改变 |
 | 图文对照 | SmolVLM-500M-Instruct，100 题，300 条预测 | 纯文字准确率 50%，原图 65%，错配图 45% |
-| 中文裁判 | 30 道中文题、60 条匿名回答 | 完成机器复评，暂不报告人机一致率 |
+| 中文裁判 | 30 道中文题、60 条匿名回答 | Qwen2.5-7B、DeepSeek-V4-Pro、GLM-5.4 共 180 份评分，29 条回答至少一个维度相差 2 分或更多 |
 
 [完整结果与统计限制](docs/results.md) · [安装、权重核验、复现命令及上游来源](docs/reproduce.md)
 
-模型评测和本地裁判可离线运行。图文标注可全部由人工完成。可选的机器预标注会将公开题面、选项和原图发送至配置的外部服务。公开报告仅含汇总，仓库不提供模型权重、原始题库或个人评分。
+预训练模型评测和本地裁判可离线运行。图文标注可全部由人工完成。启用外部裁判会发送公开问题、参考提示、匿名回答及评分规则。可选的图文机器预标注会将公开题面、选项和原图发送至配置的外部服务。公开报告仅含汇总，仓库不提供模型权重、原始题库或个人评分。

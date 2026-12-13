@@ -27,21 +27,22 @@ Return only a JSON array in input order, one object per item with keys id (integ
 reason (short phrase identifying the needed evidence, no answer)."""
 
 
-def invoke(blocks):
+def invoke(blocks, *, system=SYSTEM, model=None, timeout=240):
     exe = shutil.which("claude.exe" if os.name == "nt" else "claude")
     if not exe and os.name == "nt":
         exe = Path(os.environ["APPDATA"]) / "npm/node_modules/@anthropic-ai/claude-code/bin/claude.exe"
     message = dict(type="user", message=dict(role="user", content=blocks))
     with tempfile.TemporaryDirectory() as tmp:
-        p = subprocess.run([exe, "-p", "--bare", "--tools", "", "--no-session-persistence",
-                            "--system-prompt", SYSTEM, "--input-format", "stream-json",
+        route = ["--model",model] if model else []
+        p = subprocess.run([exe, "-p", *route, "--bare", "--tools", "", "--no-session-persistence",
+                            "--system-prompt", system, "--input-format", "stream-json",
                             "--output-format", "stream-json", "--verbose"],
                            input=json.dumps(message)+"\n", cwd=tmp, capture_output=True,
-                           text=True, encoding="utf8", timeout=240)
+                           text=True, encoding="utf8", timeout=timeout)
     check(p.returncode == 0, "Claude CLI failed, check connection and quota")
     result = json.loads(p.stdout.strip().splitlines()[-1])
     check(result["type"] == "result" and not result["is_error"] and
-          list(result["modelUsage"]) == [MODEL], "Unexpected CLI response or route")
+          list(result["modelUsage"]) == [model or MODEL], "Unexpected CLI response or route")
     raw = result["result"].strip().removeprefix("```json").removesuffix("```").strip()
     return json.loads(raw)
 

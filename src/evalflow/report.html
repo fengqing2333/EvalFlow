@@ -63,7 +63,15 @@ function draw(){
 }
 function select(){d=db.datasets[$('dataset').selectedIndex];$('pair').replaceChildren(...d.pairs.map(x=>new Option(d.stages[x.i].step+' → '+d.stages[x.j].step)));draw()}
 $('dataset').replaceChildren(...db.datasets.map(d=>new Option(d.label)));$('dataset').onchange=select;$('pair').onchange=draw;
-$('extra').innerHTML='<p>'+(db.extra.judge?'已导入人工盲评':'人工盲评待完成')+' · '+(db.extra.vision?'已完成正式图文对照':'正式图文实验待预标注')+'。pilot 仅为十题试跑。</p><pre>'+esc(JSON.stringify({...db.extra,cases:undefined},null,2))+'</pre>';
+$('extra').innerHTML='<p>'+(db.extra.judge||db.extra.panel?.independent?'已导入人工盲评':'人工盲评待完成')+' · '+(db.extra.vision?'已完成正式图文对照':'正式图文实验待预标注')+'。pilot 仅为十题试跑。</p><details><summary>展开统计明细</summary><pre>'+esc(JSON.stringify({...db.extra,cases:undefined},null,2))+'</pre></details>';
+function panelTable(){
+ const p=db.extra.panel;if(!p)return;
+ const table=groups=>tbl(["裁判","维度","回答数","完全一致","相差至多 1 分","加权 κ","平均绝对分差"],
+   Object.entries(groups).flatMap(([name,fields])=>Object.entries(fields).map(([field,s])=>
+    [esc(name),esc(field),s.n,pct(s.exact),pct(s.within_one),s.kappa?.toFixed(3)??"—",s.mae.toFixed(2)])));
+ const human=p.independent?"<h3>与独立盲评对照 · 10 道题，20 条回答</h3>"+table(p.independent):"";
+ $("extra").innerHTML="<h2>中文裁判两两对照</h2><p>"+p.count+" 条回答中，"+p.large_gap+" 条至少有一个维度相差 2 分或更多。裁判间一致不代表评分正确。辅助复核不计入人机一致率。</p>"+table(p.pairs)+human+$("extra").innerHTML;
+}
 function judgeTable(){
  const metrics=db.extra.judge||db.extra.stability;if(!metrics)return;
  const entries=Object.entries(metrics).filter(([name,val])=>name.endsWith("-all"));
@@ -88,5 +96,5 @@ function visionTable(){
  function view(){const v=examples[sel.selectedIndex];area.innerHTML="<pre>"+esc(v.source.prompt)+"</pre><div class=grid><img width=100% src="+v.picture+"><img width=100% src="+v.noise+"></div>"+tbl(["输入","原始回答","预测","正确选项"],["text","image","wrong"].map(k=>[k,esc(v[k].raw),esc(v[k].prediction),v.source.gold]))}
  sel.onchange=view;view()
 }
-judgeTable();visionTable();select()
+judgeTable();visionTable();panelTable();select()
 </script></html>

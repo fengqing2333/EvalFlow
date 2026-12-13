@@ -93,3 +93,37 @@ $r=(Get-ChildItem runs/smoke/step143000 -Directory -Filter '*_limit' | Sort-Obje
 [EleutherAI lm-evaluation-harness](https://github.com/EleutherAI/lm-evaluation-harness) 提供任务模板、原生似然推理和评分。[Pythia](https://github.com/EleutherAI/pythia) 提供训练阶段权重。公开任务来自 [ARC](https://huggingface.co/datasets/allenai/ai2_arc)、[HellaSwag](https://huggingface.co/datasets/Rowan/hellaswag)、[ScienceQA](https://huggingface.co/datasets/derek-thomas/ScienceQA) 和 [MT-Bench-ZH](https://huggingface.co/datasets/GeneZC/MT-Bench-ZH)。扩展推理采用 [SmolVLM](https://huggingface.co/HuggingFaceTB/SmolVLM-500M-Instruct) 与 [Qwen](https://huggingface.co/Qwen)。使用前请核对对应许可。
 
 EvalFlow 提供样本冻结、分片管理、逐题复算、对照分析、盲评工具与报告。仓库不包含模型、原始题目、运行日志或个人评分。GPU 实验独立于无 GPU 的自动化测试。
+## 三裁判对照与分步人工复核
+
+本实验使用同一批 30 道 MT-Bench-ZH 首轮题和 60 条匿名回答。先完成上文的两组生成、`blind` 和本地 `grade`。本地基线取 Qwen2.5-7B 的第一轮评分，第二轮仅用于重复性分析。这里的两张表独立于原有的全量人工盲评流程，导出文件不能混用。
+
+### 1. 冻结样本
+
+~~~powershell
+.venv/Scripts/python scripts/panel.py --prepare-only
+~~~
+
+按题目分层抽取写作 3 题、推理 3 题、数学 4 题，种子 42。每题的两条回答在同一分组。打开 `artifacts/review/judge-blind.html`，不看裁判分数，独立完成 20 条并导出。纯创作题不评事实正确性，因此正确性只有 14 条独立评分。
+
+### 2. 获取外部评分
+
+以下命令会消耗所配置服务商的额度。仅在确认套餐支持所选模型、允许数据外发时使用。需要 Claude Code CLI 支持 bare 模式、流式 JSON 和按次指定模型。脚本通过两个独立的命令行进程请求 deepseek-v4-pro 与 glm-5.4，不改变默认模型。服务返回的路由名用于校验，无法保证底层模型版本固定。
+
+~~~powershell
+.venv/Scripts/python scripts/panel.py --send-anonymous
+~~~
+
+DeepSeek 每批 6 条，GLM 每批 3 条并提供逐条 JSON 模板。请求只包含批内评分所需的匿名编号、题目、回答、参考提示与评分维度。同题回答在不同会话中评审。关闭工具和会话持久化。按模型名、评分指令和输入摘要缓存已验证批次，重跑时复用。两位外部裁判共享评分规则与参考提示，和本地裁判的解码实现不同，比较结果也受批次大小、输出模板和推理设置影响。
+
+### 3. 复核和导入
+
+独立盲评完成后打开 `artifacts/review/judge-assisted.html`。逐条核对三位裁判的理由，可采用各维度中位数并修改，再导出。任一维度的最高分与最低分相差至少 2 分时会提示。将下方文件名替换为实际导出路径。
+
+~~~powershell
+.venv/Scripts/python scripts/panel.py --blind blind.json --assisted assisted.json
+.venv/Scripts/evalflow report --experiment artifacts/matrix/full.json
+~~~
+
+所有批次已缓存时，导入无需调用外部模型。只提供 `--blind` 也能单独计算人机一致性。机器两两对照基于全部 60 条回答。独立人机对照严格限定在 20 条盲评分内，40 条辅助复核只用于生成带来源标记的最终记录。输出位于 `artifacts/judge/panel/`，包括机器汇总 `summary.json`、人工复核后汇总 `reviewed-summary.json` 和本机逐条结果 `reviewed.json`。
+
+报告按维度给出完全一致率、相差至多一分的比例、二次加权 κ 和平均绝对分差。平均绝对分差的区间按题目重采样 10,000 次，保留同题两条回答的相关性。独立盲评只有 10 道题，结果用于探索。所有回答均由 Qwen 系列生成，单靠这组实验无法识别同源偏好。长度相关性也不能单独证明裁判偏好长回答。

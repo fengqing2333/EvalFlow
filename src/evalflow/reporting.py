@@ -59,6 +59,11 @@ def pack(ids,public):
 
 def extras(public):
     result={}
+    for stem in ("reviewed-summary","blind-summary","summary"):
+        panel=Path("artifacts/judge/panel")/(stem+".json")
+        if panel.exists():
+            result["panel"]=load(panel)
+            break
     for key,path in [("judge","judge/agreement"),("stability","judge/stability"),("vision","vision/report"),
                      ("pilot","vision/smoke-v2")]:
         f=Path("artifacts")/(path+".json")
