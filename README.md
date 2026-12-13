@@ -1,5 +1,7 @@
 # EvalFlow · 大模型评测与分析平台
 
+[![CPU checks](https://github.com/fengqing2333/EvalFlow/actions/workflows/tests.yml/badge.svg)](https://github.com/fengqing2333/EvalFlow/actions/workflows/tests.yml) ![Python 3.11](https://img.shields.io/badge/Python-3.11-356fa4) [![Release](https://img.shields.io/github/v/release/fengqing2333/EvalFlow)](https://github.com/fengqing2333/EvalFlow/releases)
+
 EvalFlow 是一个在单张 GPU 上运行的评测工具，提供命令行和离线 HTML 报告。它把不同训练阶段的预测按题目对齐，让你能从准确率变化追到具体题目，检查候选得分、答案变化和运行记录。
 
 **[查看交互报告](docs/report.html)**（下载后用浏览器打开） · [实验结果](docs/results.md) · [完整复现指南](docs/reproduce.md) · [示例配置](configs/experiments/arc.yaml)
@@ -12,6 +14,17 @@ Pythia-410M 在 ARC-Easy 上的准确率从 46.41% 提升到 52.03%。**原来�
 
 ![EvalFlow 离线报告，展示三个训练阶段的准确率、置信区间和四类逐题转移](docs/preview.png)
 
+[系统架构](docs/architecture.md) · [命令与诊断](docs/usage.md) · [评测方法](docs/methodology.md) · [验收记录](docs/validation.md)
+
+<details>
+<summary>查看错误分析、中文裁判和图文评测界面</summary>
+
+![自制示例与候选得分](docs/images/screen2.png)
+![三裁判加权 Kappa 和评分分布](docs/images/screen5.png)
+![图文输入分组对照](docs/images/screen6.png)
+
+</details>
+
 ## 平台能力
 
 | 想回答的问题 | EvalFlow 提供的功能 |
@@ -21,7 +34,7 @@ Pythia-410M 在 ARC-Easy 上的准确率从 46.41% 提升到 52.03%。**原来�
 | 分数提升是否稳定？ | 比较原始与长度归一化得分，计算配对 Bootstrap 区间、McNemar 检验和 Holm 校正 |
 | 批量推理改变了什么？ | 对比吞吐量、显存峰值、预测变化和候选分差 |
 | 模型是否利用图片？ | 在同一批 ScienceQA 题上比较纯文字、原图和错配图，按图片依赖程度分组 |
-| 自动裁判与人是否一致？ | 三位裁判交叉评分，独立盲评与辅助复核分开统计。真实人工评分尚待导入 |
+| 裁判在哪些回答上分歧较大？ | 比较三位裁判的分布、加权 κ 与混淆矩阵，单列 AI 辅助评分与人工审查结果 |
 
 ## 评测流程
 
@@ -39,7 +52,7 @@ flowchart LR
 
 ## 快速开始
 
-**只查看结果**时，下载 [report.html](docs/report.html) 并在浏览器中打开，无需安装 Python 或下载权重。展开“本地裁判、人机一致性和图文实验”可查看扩展实验。
+**只查看结果**时，下载 [report.html](docs/report.html) 并在浏览器中打开，无需安装 Python 或下载权重。点击“错误分析”体验 8 道自制演示题，或切换至“模型裁判”和“多模态评测”查看真实统计。
 
 **运行一次评测**时，在仓库根目录使用 PowerShell。已验证环境为 Windows x64、Python 3.11 和 RTX 4070 12 GB。请先安装 uv 和可用的 CUDA 驱动。下载脚本会获取 Pythia-410M 三个阶段的权重和 ARC-Easy 数据。
 
@@ -63,4 +76,4 @@ uv sync --locked --python 3.11
 
 [完整结果与统计限制](docs/results.md) · [安装、权重核验、复现命令及上游来源](docs/reproduce.md)
 
-预训练模型评测和本地裁判可离线运行。图文标注可全部由人工完成。启用外部裁判会发送公开问题、参考提示、匿名回答及评分规则。可选的图文机器预标注会将公开题面、选项和原图发送至配置的外部服务。公开报告仅含汇总，仓库不提供模型权重、原始题库或个人评分。
+预训练模型评测和本地裁判可离线运行。图文标注可全部由人工完成。启用外部裁判会发送公开问题、参考提示、匿名回答及评分规则。可选的图文机器预标注会将公开题面、选项和原图发送至配置的外部服务。公开报告包含汇总和独立的模拟示例，仓库不提供模型权重、原始题库或个人评分。

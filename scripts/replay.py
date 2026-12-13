@@ -61,8 +61,25 @@ def extension(name):
     return dict(n=3,changed=[i for i in ids if load(base/name/f"{i}.json")!=load(judge.OUT/name/f"{i}.json")])
 
 
+def expand(rid):
+    global out
+    base=out
+    check(rid in jobs,"Unknown replay run")
+    n=jobs[rid]
+    out=base/"repeat"
+    sample=text_job(rid,n)
+    core.ROOT=engine.ROOT=Path("runs/flow")
+    out=base/"expanded"
+    # All 200 items preserve batch composition for the performance experiment.
+    full=text_job(rid,min(200,len(core.read_plan(rid)["samples"])))
+    print(sample,full)
+    save(base/"check"/(rid+".json"),dict(sample=sample,expanded=full))
+
+
 if __name__=="__main__":
-    if len(sys.argv)==1:
+    if len(sys.argv)==3 and sys.argv[1]=="--expand":
+        expand(sys.argv[2])
+    elif len(sys.argv)==1:
         for key in [*jobs,"vision","1.5B","3B","grade"]:
             if not (out/(key+".json")).exists():
                 subprocess.run([sys.executable,__file__,key],check=True)

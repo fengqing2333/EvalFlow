@@ -86,7 +86,7 @@ $r=(Get-ChildItem runs/smoke/step143000 -Directory -Filter '*_limit' | Sort-Obje
 .venv/Scripts/evalflow report --experiment artifacts/matrix/full.json
 ~~~
 
-打开 `artifacts/reports/dashboard.html`，在“本地裁判、人机一致性和图文实验”中查看对照结果。本机页面包含原题、原图和模型回答，请勿直接公开。仓库中的 [公开报告](report.html) 仅含汇总。
+打开 `artifacts/reports/dashboard.html`，在“模型裁判”和“多模态评测”中查看对照结果。本机页面包含原题、原图和模型回答，请勿直接公开。仓库中的 [公开报告](report.html) 提供汇总和自制演示题。
 
 ## 上游与复现边界
 
@@ -126,4 +126,17 @@ DeepSeek 每批 6 条，GLM 每批 3 条并提供逐条 JSON 模板。请求只�
 
 所有批次已缓存时，导入无需调用外部模型。导入第一组时必须声明评分方式。只有未借助模型独立完成的评分才用 `--review-method independent`。如使用 AI 辅助评分再由人工审查，请改用 `--review-method ai-reviewed`，报告将单列与复核结果的对照，不计入独立人机一致性。机器两两对照基于全部 60 条回答。独立人机对照严格限定在 20 条盲评分内，40 条辅助复核只用于生成带来源标记的最终记录。输出位于 `artifacts/judge/panel/`，包括机器汇总 `summary.json`、人工复核后汇总 `reviewed-summary.json` 和本机逐条结果 `reviewed.json`。
 
-报告按维度给出完全一致率、相差至多一分的比例、二次加权 κ 和平均绝对分差。平均绝对分差的区间按题目重采样 10,000 次，保留同题两条回答的相关性。独立盲评只有 10 道题，结果用于探索。所有回答均由 Qwen 系列生成，单靠这组实验无法识别同源偏好。长度相关性也不能单独证明裁判偏好长回答。
+报告按维度给出完全一致率、相差至多一分的比例、二次加权 κ 和平均绝对分差。平均绝对分差的区间按题目重采样 10,000 次，保留同题两条回答的相关性。第一组只有 10 道题，结果用于探索。所有回答均由 Qwen 系列生成，单靠这组实验无法识别同源偏好。长度相关性也不能单独证明裁判偏好长回答。
+## 独立复跑
+
+按照本文完成文本、性能、图文、中文本机生成和本地评分后，使用独立的 Python 环境与相同只读模型缓存。脚本会在 artifacts/validation/v1 下独立写入运行记录。该目录用于断点续跑，重新验收前请先另存上一轮。抽样脚本需要本地 llama.cpp 可执行文件，不调用云端服务。
+
+~~~powershell
+$env:UV_PROJECT_ENVIRONMENT = ".cache/release"
+uv sync --locked --python 3.11
+.cache/release/Scripts/python -m pytest -q
+.cache/release/Scripts/evalflow audit --experiment artifacts/matrix/full.json
+.cache/release/Scripts/python scripts/replay.py
+~~~
+
+对批量实验的异常可用 `scripts/replay.py --expand 运行编号` 在独立目录重复子集并扩大到 200 题。首次抽样和扩大的输出目录需分开保存。旧记录只能用于复算，使用新版本重新推理会生成新的运行编号。CLI 的公开和本地报告命令见 [运行与诊断](usage.md)。

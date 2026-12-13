@@ -72,6 +72,26 @@ def panel_results():
         assisted=panel.review_rows(items,split["assisted"],judges)
         expected["revised"]=sum(rows[i]["scores"]!=r["median"] for i,r in zip(split["assisted"],assisted))
         check(expected==report,"Panel statistics mismatch")
+    from judge import OUT, RUBRIC, variants, agreement
+    from scipy.stats import spearmanr
+    model="qwen2.5-7b-instruct-q4_k_m-00001-of-00002.gguf"
+    stability=load(OUT/"stability.json")
+    def cached(code,item):
+        record=load(OUT/"ratings"/(code+".json"))
+        check(record["key"]==digest([item,RUBRIC,model]),"Stale local judge")
+        return record["rating"]
+    repeat=[cached(f"1-{i}",x) for i,x in enumerate(items)]
+    for code,item in variants():
+        check(stability["controls"][code]==cached(code,item),"Changed control")
+    for key,result in stability.items():
+        if key=="controls":
+            continue
+        field,group=key.split("-")
+        ix=[i for i,x in enumerate(items) if field in x["fields"] and group in ("all",x["category"])]
+        first=[judges[panel.LOCAL][i][field] for i in ix]
+        check(agreement(first,[repeat[i][field] for i in ix],[items[i]["id"] for i in ix])==result["stability"],"Changed repetition stats")
+        if "length_rho" in result:
+            check(abs(spearmanr([len(items[i]["answer"]) for i in ix],first).statistic-result["length_rho"])<1e-10,"Length statistic mismatch")
     return report
 
 
@@ -88,8 +108,16 @@ def audit_experiment(experiment):
     groups=spec.get("experiments",[spec])
     pairs=[]
     counts={}
+    family={}
     for group in groups:
         ids=group["ids"]
+        plans=[read_plan(rid) for rid in ids]
+        order=[int(p["config"]["step"][4:]) for p in plans]
+        check(order==sorted(set(order)) and len(order) in (2,3),"Invalid stage sequence")
+        if len(groups)==4:
+            check(order==[10000,50000,143000],"Unexpected matrix stages")
+            cfg=plans[0]["config"]
+            family[(cfg["task"],cfg["model"])]=plans[0]["manifest"]
         for rid in ids:
             rows=collect(rid)
             state=load(ROOT/rid/"status.json")
@@ -101,6 +129,7 @@ def audit_experiment(experiment):
             pairs.append(r)
     if len(groups)==4:
         check(len(counts)==12 and len(pairs)==12,"Incomplete matrix")
+        check(len(family)==4 and all(family[(task,"410m")]==family[(task,"2.8b")] for task in ("arc_easy","hellaswag")),"Matrix coverage")
         adjust(pairs[::3])
     perf={m:performance(p) for m in ("410m","2.8b") if (p:=experiment.parent/(m+"-performance.json")).exists()}
     panel,vision=extensions()
