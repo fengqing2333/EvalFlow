@@ -163,3 +163,55 @@ def test_public():
 
     with pytest.raises(ValueError):
         public([{"raw": []}])
+
+
+def test_crash_recovery(tmp_path):
+    """A process dies during inference following a durable receipt."""
+    import subprocess
+    import sys
+    import os
+    from pathlib import Path
+
+    script = """
+import os,sys,types
+from pathlib import Path
+from filelock import FileLock
+from evalflow import jobs as q,results
+from evalflow.core import load,digest
+q.root=results.root=Path("runs")
+q.out=Path("output")
+q.root.mkdir(exist_ok=True)
+sys.modules['torch']=types.SimpleNamespace(cuda=types.SimpleNamespace(empty_cache=lambda:None,max_memory_allocated=lambda:1))
+def freeze(m,s,t,pilot,indices):
+    rows=[dict(id=str(i),gold=1,choices=['x','y'],prompt='q') for i in range(10)]
+    return dict(model=m,step=s,task=t,pilot=True,revision=s,weights=s,template='a',samples=rows,manifest=digest(rows),protocol=dict(shard=2)),None
+q.freeze=freeze
+q.model_for=lambda p:(None,dict(tokenizer='tok',tensor=p['step'],device='cpu'))
+def infer(task,model,rows):
+    if sys.argv[1]=='crash' and rows[0]['id']=='2':
+        os._exit(42)
+    with open("calls","a") as f:f.write(rows[0]['id'])
+    return [dict(r,prediction=1,norm_prediction=1,correct=1,norm_correct=1,acc=1,acc_norm=1,raw=[[-2],[-1]]) for r in rows]
+q.infer=infer
+with FileLock('gpu.lock',timeout=0):
+    j=q.submit('key',q.spec('410m','arc_easy','step10000','step143000'))
+    if sys.argv[1]=='recover':
+        with q.db() as c:q.put(c,dict(j,lease=0))
+        assert q.claim() is None
+        q.control(j['id'],'resume')
+    q.execute(q.claim())
+    j=q.listing()[0]
+    assert j['status']=='complete' and j['done']==20
+"""
+    env = dict(os.environ, PYTHONPATH=str(Path("src").resolve()))
+    script = script.replace(
+        "q.root=results.root", "os.chdir(sys.argv[2])\nq.root=results.root"
+    )
+    for mode, code in [("crash", 42), ("recover", 0)]:
+        assert (
+            subprocess.run(
+                [sys.executable, "-c", script, mode, str(tmp_path)], env=env, timeout=60
+            ).returncode
+            == code
+        )
+    assert (tmp_path / "calls").read_text() == "0246802468"

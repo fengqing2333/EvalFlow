@@ -113,3 +113,24 @@ summary {
 .ant-btn {
   margin: 3px;
 }
+.summary {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(140px, 100%), 1fr));
+  gap: 16px;
+  margin: 10px 0 24px;
+  padding: 20px 24px;
+  background: #14334a;
+  border-radius: 14px;
+}
+.summary small {
+  color: #c0d9e9;
+}
+.summary b {
+  display: block;
+  font-size: 24px;
+  color: white;
+  font-variant-numeric: tabular-nums;
+}
+.summary div:last-child b {
+  color: #7ce3ce;
+}

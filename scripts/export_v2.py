@@ -106,7 +106,7 @@ if __name__ == "__main__":
         report = summarize(j)
         check(load(path / "report.json") == report, "Changed statistics")
     payload = (
-        encode(dict(report=public(report), demo=demo()))
+        encode(dict(report=public(json.loads(encode(report))), demo=demo()))
         .decode()
         .replace("<", "\\u003c")
     )

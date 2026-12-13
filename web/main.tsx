@@ -221,7 +221,18 @@ function App() {
             completed.length > 0 &&
             select(
               id,
-              completed.map((j) => [j.id, j.mode + " · " + j.id.slice(0, 8)]),
+              completed.map((j) => [
+                j.id,
+                (
+                  {
+                    formal: "正式矩阵",
+                    pilot: "试跑",
+                    replay: "受控复跑",
+                  } as Any
+                )[j.mode] +
+                  " · " +
+                  j.id.slice(0, 8),
+              ]),
               (v) => go({ id: v, i: 0, page: 0, g: "", tag: "" }),
             )}
         </div>
@@ -234,6 +245,26 @@ function App() {
         {!offline && view === "新建评测" && cat.data && (
           <section>
             <h2>选择评测条件</h2>
+            {completed.some(
+              (j) => j.mode === "formal" && j.status === "complete",
+            ) && (
+              <p>
+                复查已完成的正式矩阵，可在{" "}
+                <Button
+                  onClick={() =>
+                    choose(
+                      0,
+                      completed.find(
+                        (j) => j.mode === "formal" && j.status === "complete",
+                      )!.id,
+                    )
+                  }
+                >
+                  对照分析
+                </Button>{" "}
+                选择阶段并发起受控复跑。
+              </p>
+            )}
             {select(
               String(cfg.formal),
               [
@@ -294,7 +325,22 @@ function App() {
                   {labels[j.runs[j.current || 0][0]]}　
                   {j.runs[j.current || 0].slice(1).join(" · ")}
                 </b>
-                <em>{j.status}</em>
+                <em>
+                  {
+                    (
+                      {
+                        running: "运行中",
+                        queued: "排队",
+                        complete: "已完成",
+                        validating: "校验中",
+                        failed: "失败",
+                        stopped: "已停止",
+                        stopping: "正在停止",
+                        interrupted: "已中断",
+                      } as Any
+                    )[j.status]
+                  }
+                </em>
               </div>
               <Progress percent={Math.floor((100 * j.done) / j.total)} />
               <p>
@@ -307,7 +353,11 @@ function App() {
                   {Math.round((h.end || Date.now() / 1000) - h.start)} s　
                 </small>
               ))}
-              <p>{j.error}</p>
+              <p>
+                {j.error?.startsWith("Mismatch:")
+                  ? "不可比 · " + j.error
+                  : j.error}
+              </p>
               {j.status === "complete" ? (
                 <Button onClick={() => choose(0, j.id)}>查看对照</Button>
               ) : (
@@ -344,16 +394,49 @@ function App() {
         )}
         {view === "实验总览" && rows.length > 0 && (
           <>
-            {!offline && rows.length === 27 && (
+            {!offline && rows[0].exported && (
               <a href={"/api/v1/jobs/" + id + "/export"}>
                 下载已核验的公开报告
               </a>
             )}
-            <p>同一规格、同一题序下的准确率变化　·　pp 表示百分点</p>
+            {rows.length === 27 && (
+              <div className="summary">
+                <div>
+                  <small>正式预测</small>
+                  <b>
+                    {rows.reduce((n, r) => n + r.n, 0).toLocaleString("en-US")}
+                  </b>
+                </div>
+                <div>
+                  <small>首末对照</small>
+                  <b>9 组</b>
+                </div>
+                <div>
+                  <small>相邻阶段</small>
+                  <b>18 组</b>
+                </div>
+                <div>
+                  <small>退化告警</small>
+                  <b>{rows.filter((r) => r.label === "退化告警").length} 组</b>
+                </div>
+              </div>
+            )}
+            <p>
+              同一规格、同一题序下的准确率变化　·　pp
+              表示百分点　·　点击卡片查看翻转与区间
+            </p>
             <div className="grid">
               {rows.map((r, i) =>
                 rows.length !== 27 || i % 3 === 0 ? (
-                  <section key={i} onClick={() => choose(i)}>
+                  <section
+                    key={i}
+                    tabIndex={0}
+                    role="button"
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter") choose(i);
+                    }}
+                    onClick={() => choose(i)}
+                  >
                     <small>
                       {labels[r.model]}　/　{labels[r.task]}
                     </small>
@@ -405,10 +488,30 @@ function App() {
                 </p>
               ))}
               <Chart d={d} />
+              {!offline && samples.data?.provenance && (
+                <details>
+                  <summary>运行来源与校验摘要</summary>
+                  {samples.data.provenance.map((v, k) => (
+                    <p key={k}>
+                      {k === 0 ? "基线" : "候选"} · {v.device} ·{" "}
+                      {v.seconds.toFixed(1)} s<br />
+                      权重修订 {v.revision}
+                      <br />
+                      分词器 {v.tokenizer}
+                      <br />
+                      题序与内容 {v.manifest}
+                    </p>
+                  ))}
+                </details>
+              )}
               <p>
                 95% 区间 [{d.ci.map(pp).join(", ")}]　McNemar p ={" "}
                 {d.p.toPrecision(4)}　Holm ={" "}
                 {d.holm?.toPrecision(4) ?? "不适用"}
+              </p>
+              <p>
+                ✓ 表示正确选项，●
+                表示模型预测。按原始对数似然评分，数值越大越优。
               </p>
               <p>
                 告警需同时满足变化 ≤ −1 pp、区间上界 &lt; 0、Holm p &lt;

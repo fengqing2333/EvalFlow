@@ -7,7 +7,8 @@ from pydantic import BaseModel, ConfigDict
 from . import jobs as q
 from .registry import models, tasks, resources, files, root, CACHE, extra
 from .results import pair, describe, gap
-from .core import load
+from .core import load, HELLA
+from .registry import base
 
 app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
 token = secrets.token_urlsafe()
@@ -75,6 +76,17 @@ class Config(BaseModel):
 def preview(cfg: Config):
     runs = q.spec(cfg.m, cfg.t, cfg.a, cfg.b, cfg.formal)
     missing = sorted({m + "/" + s for m, s, t in runs if not ready(m, s)})
+    for t, path in {
+        "arc_easy": CACHE / base["dataset_revision"] / "test-00000-of-00001.parquet",
+        "hellaswag": CACHE / HELLA / "validation-00000-of-00001.parquet",
+    }.items():
+        if any(v[2] == t for v in runs) and not path.is_file():
+            missing.append(t)
+    if (
+        any(v[0] != "smol" for v in runs)
+        and not (CACHE / models["410m"]["step143000"] / "tokenizer.json").is_file()
+    ):
+        missing.append("Pythia tokenizer")
     if (
         any(t == "openbookqa" for _, _, t in runs)
         and not (
@@ -140,6 +152,11 @@ def report(id: str):
             partial(id, i, j["attempt"]) for i in range(0, j.get("current", 0) - 2, 3)
         ]
     rows = load(root / id / "report.json")
+    if j["mode"] == "formal":
+        from .registry import out
+
+        path = out / "public/receipt.json"
+        rows[0]["exported"] = path.is_file() and load(path)[0] == id
     if j["mode"] == "replay":
         parent = job(j["parent"])
         left, right = pair(j, 0, 1)
@@ -216,7 +233,25 @@ def samples(id: str, index: int = 0, group: str = "", tag: str = "", page: int =
         for a, b, k, tags in zip(x, y, g, t)
         if (not group or group == k) and (not tag or tag in tags)
     ]
-    return dict(total=len(rows), rows=rows[page * 10 : page * 10 + 10])
+    if page < 0:
+        raise ValueError("Invalid page")
+    provenance = []
+    for k in (d["l"], d["r"]):
+        folder = root / id / str(k)
+        plan = load(folder / "plan.json")
+        meta = load(folder / "model.json")
+        provenance.append(
+            dict(
+                revision=plan["revision"],
+                tokenizer=meta["tokenizer"],
+                manifest=plan["manifest"],
+                device=meta["device"],
+                seconds=meta["seconds"],
+            )
+        )
+    return dict(
+        total=len(rows), rows=rows[page * 10 : page * 10 + 10], provenance=provenance
+    )
 
 
 @app.post(api + "/jobs/{id}/{action}")
