@@ -29,3 +29,36 @@ def test_public_counts():
         for task in tasks:
             assert changes[model, task, x, z] == (
                 changes[model, task, x, y] + changes[model, task, y, z])
+
+
+def cli(*args, check=True):
+    import subprocess
+    import sys
+    return subprocess.run(
+        [sys.executable, "-I", "-S", str(ROOT / "scripts/analyze_sampling.py"), *args],
+        cwd=ROOT / "tests", check=check, capture_output=True, text=True)
+
+
+def test_isolated_cli():
+    import csv
+    table = cli().stdout
+    assert len(table.splitlines()) == 4 and "2.44%" in table and "20.72%" in table
+    rows = json.loads(cli("--format", "json").stdout)
+    assert [(r["regressions"], r["improvements"]) for r in rows] == [(169, 302), (127, 167)]
+    output = cli("--all", "--sizes", "1", "1", "--format", "csv").stdout
+    data = list(csv.DictReader(output.splitlines()))
+    assert len(data) == 27 and all(r["sample_size"] == "1" for r in data)
+    assert cli("--all", "--sizes", "501", check=False).returncode == 2
+    assert cli("--sizes", "0", check=False).returncode == 2
+
+
+def test_bad_data(tmp_path):
+    import pytest
+    from analyze_sampling import load_counts
+    path = tmp_path / "counts.json"
+    for change in ({"prompt": "private"}, {"population": 0}, {"improvements": True}):
+        rows = json.loads(COUNTS.read_bytes())
+        rows[0].update(change)
+        path.write_text(json.dumps(rows))
+        with pytest.raises((ValueError, TypeError)):
+            load_counts(path)
