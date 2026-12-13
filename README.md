@@ -4,6 +4,7 @@
   <a href="https://github.com/fengqing2333/EvalFlow/actions/workflows/tests.yml"><img alt="CPU checks" src="https://github.com/fengqing2333/EvalFlow/actions/workflows/tests.yml/badge.svg?branch=main"></a>
   <a href="https://github.com/fengqing2333/EvalFlow/tree/v4.0.0"><img alt="Version 4.0.0" src="https://img.shields.io/badge/version-4.0.0-2563eb"></a>
   <img alt="Python 3.11" src="https://img.shields.io/badge/Python-3.11-3776ab">
+  <a href="LICENSE"><img alt="License: MIT" src="https://img.shields.io/badge/license-MIT-green"></a>
 </p>
 
 **EvalFlow 是一个本地大语言模型评测工作台，用于比较同一模型在不同训练阶段的表现。** 你可以在单张显卡上运行多个检查点，跟踪各项任务的准确率，再逐题查看模型的答案和选项得分。
@@ -30,7 +31,7 @@ cd EvalFlow
 
 ### 启动本地工作台
 
-完整工作台使用 Windows x64、Python 3.11、[uv](https://docs.astral.sh/uv/)、[Node.js 24](https://nodejs.org/) 和支持 CUDA 的 NVIDIA 显卡。首次运行需联网下载依赖、Pythia-410M 权重和 ARC-Easy 题集。
+完整工作台目前**仅支持 Windows x64**：`pyproject.toml` 将 uv 环境限定为 `win32 / AMD64`，Linux 和 macOS 暂不支持；[用 CPU 复算公开结果](#用-cpu-复算公开结果)的路径则不限平台。此外还需要 Python 3.11、[uv](https://docs.astral.sh/uv/)、[Node.js 24](https://nodejs.org/) 和支持 CUDA 的 NVIDIA 显卡。首次运行需联网下载依赖、Pythia-410M 权重和 ARC-Easy 题集。
 
 在仓库根目录打开 PowerShell，运行以下命令。
 
