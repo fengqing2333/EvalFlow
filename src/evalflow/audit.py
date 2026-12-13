@@ -14,6 +14,14 @@ def vision_rows():
     plan=load(root/"plan.json")
     rows,pics=vision.prepare()
     check(rows[10:]==plan,"Vision plan mismatch")
+    import base64,io
+    from PIL import Image
+    samples=load(BASE/"review/vision-items.json")
+    for r,s in zip(plan,samples,strict=True):
+        check(r["prompt"]==s["prompt"] and s["image"].startswith("data:image/png;base64,"),"Wrong review item")
+        with Image.open(io.BytesIO(base64.b64decode(s["image"].split(",")[1],validate=True))) as img:
+            source=pics[r["image"]]
+            check(img.size==source.size and img.convert("RGB").tobytes()==source.tobytes(),"Mismatched review image")
     labels=load(root/"labels.json")
     report=load(root/"report.json")
     check(len(labels)==len(plan)==100,"Vision coverage")
@@ -40,7 +48,12 @@ def vision_rows():
     if report["annotation"]["method"]=="machine+human":
         import annotate
         audit=load(annotate.OUT/"plan.json")
-        check(digest(audit)==report["annotation"]["plan"],"Stale annotations")
+        check(digest(audit)==report["annotation"]["plan"] and audit["source"]==digest(plan),"Stale annotations")
+        check(all(audit[k]==v for k,v in annotate.select(audit["text"],audit["image"]).items()),"Audit sample mismatch")
+        ann=report["annotation"]
+        check(ann["matches"]==sum(labels[i]==audit["labels"][i] for i in audit["sample"]) and
+              ann["machine_only"]==len(plan)-len(audit["order"]) and ann["sampled"]==len(audit["sample"])
+              and ann["conflicts"]==len(audit["conflicts"]),"Audit counts changed")
         for i,value in enumerate(audit["labels"]):
             if i not in audit["order"]:
                 check(labels[i]==value,"Changed machine label")

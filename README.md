@@ -4,7 +4,7 @@
 
 EvalFlow 是一个在单张 GPU 上运行的评测工具，提供命令行和离线 HTML 报告。它把不同训练阶段的预测按题目对齐，让你能从准确率变化追到具体题目，检查候选得分、答案变化和运行记录。
 
-**[查看交互报告](docs/report.html)**（下载后用浏览器打开） · [实验结果](docs/results.md) · [完整复现指南](docs/reproduce.md) · [示例配置](configs/experiments/arc.yaml)
+**[下载 v1.0 离线交互报告](https://github.com/fengqing2333/EvalFlow/releases/download/v1.0.0/EvalFlow-v1.0.0-Report.html)**（下载后用浏览器打开） · [实验结果](docs/results.md) · [完整复现指南](docs/reproduce.md) · [示例配置](configs/experiments/arc.yaml)
 
 ## 从一个问题开始
 
