@@ -62,3 +62,27 @@ def test_bad_data(tmp_path):
         path.write_text(json.dumps(rows))
         with pytest.raises((ValueError, TypeError)):
             load_counts(path)
+
+
+def test_published_results():
+    import csv
+    import pytest
+    published = (ROOT / "docs/sampling-results.csv").read_text(encoding="utf8")
+    assert cli("--all", "--format", "csv").stdout == published
+    rows = json.loads(cli("--all", "--format", "json").stdout)
+    assert len(rows) == 126
+    groups = {}
+    for r, line in zip(rows, csv.DictReader(published.splitlines()), strict=True):
+        assert line == {k: "" if v is None else str(v) for k, v in r.items()}
+        key = (r["model"], r["task"], r["before"], r["after"], r["population"])
+        groups.setdefault(key, set()).add(r["sample_size"])
+        up, down, tie = r["p_increase"], r["p_decrease"], r["p_tie"]
+        assert min(up, down, tie, r["mean_abs_error"]) >= 0
+        assert up + down + tie == pytest.approx(1, abs=1e-12)
+        delta = r["full_delta"]
+        assert r["p_reverse"] == (None if delta == 0 else down if delta > 0 else up)
+        if r["sample_size"] == r["population"]:
+            assert r["mean_abs_error"] == 0
+            assert (up, down, tie) == (delta > 0, delta < 0, delta == 0)
+    assert len(groups) == 27
+    assert all(sizes == {50, 100, 200, 500, key[-1]} for key, sizes in groups.items())
