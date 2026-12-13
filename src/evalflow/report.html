@@ -71,6 +71,16 @@ function judgeTable(){
  $("extra").innerHTML="<h2>中文独立评分</h2>"+tbl(["维度","数量","机器复评一致率","人机一致率","加权 κ","平均绝对分差","长度相关"],lines)+"<p>相关性只用于筛查。创作题不纳入事实评价。原始控制样本与机器分数留在本地。</p>"+$("extra").innerHTML;
  }
 function visionTable(){
+ const v=db.extra.vision;
+ if(v){
+   const rows=[["全部",v.total],...Object.entries(v.by_label)].map(([name,r])=>
+     [esc(name),r.count,...["text","image","wrong"].map(k=>pct(r.correct[k]/r.count)),
+      (100*r.comparisons.image.delta).toFixed(2)]);
+   const a=v.annotation;
+   const note=a?.method==="machine+human"?
+     "人工复核 "+a.conflicts+" 道分歧或不确定题，另抽检 "+a.sampled+" 道一致题，其中 "+a.matches+" 道与人工一致。其余 "+a.machine_only+" 道沿用机器标签。":"";
+   $("extra").innerHTML="<h2>ScienceQA · 三种输入下的准确率</h2>"+tbl(["分组","题数","纯文字","原图","错配图","原图相对纯文字（百分点）"],rows)+"<p>"+esc(note)+" 无效回答按错误计。分组结果仅供探索。</p>"+$("extra").innerHTML;
+ }
  const examples=db.extra.cases||[];if(!examples.length)return;
  const el=document.createElement("section");$("extra").prepend(el);
  const sel=document.createElement("select"),area=document.createElement("div");el.append(sel,area);
