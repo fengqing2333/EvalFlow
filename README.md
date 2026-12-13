@@ -6,6 +6,23 @@ EvalFlow 是一个在本机运行的大语言模型评测工具。你可以让�
 
 ![EvalFlow 工作台展示不同模型在三项选择题任务上的准确率变化](docs/images/workbench.png)
 
+## 只抽 200 题，会把进步看成退步吗？
+
+Pythia-410M 在 ARC-Easy 的 2,366 道题上，从 50k 到 143k 步多答对了 40 题。若两个检查点共用随机抽出的 200 道题，**有 20.72% 的概率看到准确率下降**。把起点换成 10k 步，风险降至 2.44%。
+
+| 训练步数 | 完整题集准确率变化 | 抽样下降 | 抽样打平 |
+|---|---:|---:|---:|
+| 10k → 143k | +5.62 个百分点 | 2.44% | 1.14% |
+| 50k → 143k | +1.69 个百分点 | 20.72% | 6.54% |
+
+在克隆后的仓库根目录，用 Python 3.11 即可复算，无需安装依赖、下载模型或使用 GPU。
+
+```bash
+python scripts/analyze_sampling.py
+```
+
+[算法](src/evalflow/sampling.py) · [穷举测试](tests/test_sampling.py) · [完整结果与适用范围](docs/sampling-risk.md)
+
 ## 快速开始
 
 以下命令适用于 Windows PowerShell。请先安装 [uv](https://docs.astral.sh/uv/)、Python 3.11 和 [Node.js](https://nodejs.org/)（含 npm）。本机推理需要支持 CUDA 的 NVIDIA 显卡。首次运行需要联网下载依赖、模型权重和题集。
