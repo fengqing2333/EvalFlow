@@ -54,10 +54,11 @@ export function Health({ health, error }) {
         {t("Worker · ", "Worker · ")}
         {phases[health.phase]}
       </b>
-
+      {"　"}
       {health.gpu_busy
         ? t("GPU 锁占用", "GPU lock held")
         : t("GPU 锁空闲", "GPU lock free")}
+      {"　"}
       {t("心跳", "Heartbeat")} {stamp(health.heartbeat)}
       {!health.online && (
         <p>

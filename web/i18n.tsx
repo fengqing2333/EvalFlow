@@ -4,6 +4,8 @@ import {
   useState,
   type ReactNode,
 } from "react";
+import { Button, Dropdown } from "antd";
+import { GlobalOutlined } from "@ant-design/icons";
 
 type Lang = "zh" | "en";
 type Any = Record<string, any>;
@@ -35,13 +37,25 @@ export const useLang = () => useContext(Ctx);
 export function LangToggle() {
   const { lang, setLang } = useLang();
   return (
-    <button
-      className="lang"
-      onClick={() => setLang(lang === "zh" ? "en" : "zh")}
-      title={lang === "zh" ? "Switch to English" : "切换为中文"}
+    <Dropdown
+      menu={{
+        items: [
+          { key: "zh", label: "简体中文" },
+          { key: "en", label: "English" },
+        ],
+        selectable: true,
+        selectedKeys: [lang],
+        onClick: ({ key }) => setLang(key as Lang),
+      }}
     >
-      {lang === "zh" ? "EN" : "中文"}
-    </button>
+      <Button
+        size="small"
+        icon={<GlobalOutlined />}
+        title={lang === "zh" ? "切换语言" : "Switch language"}
+      >
+        {lang === "zh" ? "中文" : "English"}
+      </Button>
+    </Dropdown>
   );
 }
 

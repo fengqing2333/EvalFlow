@@ -446,18 +446,3 @@ td {
     break-inside: avoid;
   }
 }
-
-.lang {
-  border: 1px solid #cfe0e4;
-  background: white;
-  color: #087b73;
-  border-radius: 14px;
-  padding: 4px 14px;
-  font-size: 12px;
-  cursor: pointer;
-  flex-shrink: 0;
-}
-.lang:hover {
-  background: #087b73;
-  color: white;
-}
