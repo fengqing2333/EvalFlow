@@ -2,7 +2,7 @@
 
 <p align="center">
   <a href="https://github.com/fengqing2333/EvalFlow/actions/workflows/tests.yml"><img alt="CPU checks" src="https://github.com/fengqing2333/EvalFlow/actions/workflows/tests.yml/badge.svg?branch=main"></a>
-  <a href="https://github.com/fengqing2333/EvalFlow/tree/v4.2.2"><img alt="Version 4.2.2" src="https://img.shields.io/badge/version-4.2.2-2563eb"></a>
+  <a href="https://github.com/fengqing2333/EvalFlow/tree/v4.2.3"><img alt="Version 4.2.3" src="https://img.shields.io/badge/version-4.2.3-2563eb"></a>
   <img alt="Python 3.11" src="https://img.shields.io/badge/Python-3.11-3776ab">
   <a href="LICENSE"><img alt="License: MIT" src="https://img.shields.io/badge/license-MIT-green"></a>
 </p>
@@ -22,7 +22,7 @@ Take the 500 OpenBookQA items as an example: Pythia-410M answered 90 of them cor
 - **Track answer changes**　Go from a task total into single items and filter by correctness trajectories. For example, `101` means correct early, wrong mid, right again late. Bookmarked items can be re-run under the original conditions.
 - **Analyze sampling risk**　A standalone Python script computes the probability that, when only a subset of items is drawn, the ranking of two checkpoints on the subset disagrees with the full item set.
 - **Register new models**　The model registry loads from `configs/models/*.yaml`: each file declares checkpoint commit, weight SHA-256, architecture and precision support, validated at load time together with tokenizer references. Adding a model means adding one registration file — no source changes.
-- **Bilingual workbench UI**　The workbench defaults to English; switch to Chinese with the 🌐 button in the top-right corner. Your choice is stored in the browser.
+- **Bilingual workbench UI**　The workbench defaults to Chinese; switch to English with the 🌐 button in the top-right corner. Your choice is stored in the browser.
 
 ## Quick Start
 

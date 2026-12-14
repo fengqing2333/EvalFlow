@@ -2,7 +2,7 @@
 
 <p align="center">
   <a href="https://github.com/fengqing2333/EvalFlow/actions/workflows/tests.yml"><img alt="CPU checks" src="https://github.com/fengqing2333/EvalFlow/actions/workflows/tests.yml/badge.svg?branch=main"></a>
-  <a href="https://github.com/fengqing2333/EvalFlow/tree/v4.2.2"><img alt="Version 4.2.2" src="https://img.shields.io/badge/version-4.2.2-2563eb"></a>
+  <a href="https://github.com/fengqing2333/EvalFlow/tree/v4.2.3"><img alt="Version 4.2.3" src="https://img.shields.io/badge/version-4.2.3-2563eb"></a>
   <img alt="Python 3.11" src="https://img.shields.io/badge/Python-3.11-3776ab">
   <a href="LICENSE"><img alt="License: MIT" src="https://img.shields.io/badge/license-MIT-green"></a>
 </p>
@@ -22,7 +22,7 @@
 - **追踪答案变化**　从任务总分进入单题，按正误轨迹筛选。例如，`101` 表示早期答对、中期答错、末期重新答对。收藏的题目可以按原条件复跑。
 - **分析抽样风险**　用独立的 Python 脚本计算只抽部分题目时，两个检查点的排名与完整题集相反的概率。
 - **登记新模型**　模型注册表由 `configs/models/*.yaml` 加载：每个文件声明检查点 commit、权重 SHA-256、架构和精度支持，加载时校验格式与分词器引用。加入新模型只需新增一份登记文件，不改源码。
-- **中英双语界面**　工作台默认英文，可通过右上角 🌐 按钮切换为中文，选择会保存在浏览器中。
+- **中英双语界面**　工作台默认中文，可通过右上角 🌐 按钮切换为英文，选择会保存在浏览器中。
 
 ## 快速开始
 
