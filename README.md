@@ -2,7 +2,7 @@
 
 <p align="center">
   <a href="https://github.com/fengqing2333/EvalFlow/actions/workflows/tests.yml"><img alt="CPU checks" src="https://github.com/fengqing2333/EvalFlow/actions/workflows/tests.yml/badge.svg?branch=main"></a>
-  <a href="https://github.com/fengqing2333/EvalFlow/tree/v4.2.0"><img alt="Version 4.2.0" src="https://img.shields.io/badge/version-4.2.0-2563eb"></a>
+  <a href="https://github.com/fengqing2333/EvalFlow/tree/v4.2.1"><img alt="Version 4.2.1" src="https://img.shields.io/badge/version-4.2.1-2563eb"></a>
   <img alt="Python 3.11" src="https://img.shields.io/badge/Python-3.11-3776ab">
   <a href="LICENSE"><img alt="License: MIT" src="https://img.shields.io/badge/license-MIT-green"></a>
 </p>

@@ -22,7 +22,7 @@ const Ctx = createContext<Ctx>({
 
 export function LangProvider({ children }: { children: ReactNode }) {
   const [lang, set] = useState<Lang>(
-    () => (localStorage.getItem("evalflow-lang") as Lang) || "zh",
+    () => (localStorage.getItem("evalflow-lang") as Lang) || "en",
   );
   const setLang = (l: Lang) => {
     set(l);
