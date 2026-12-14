@@ -1,6 +1,6 @@
 [project]
 name = "evalflow"
-version = "4.1.0"
+version = "4.2.0"
 license = "MIT"
 license-files = ["LICENSE"]
 requires-python = ">=3.11,<3.12"
@@ -44,6 +44,7 @@ build-backend = "setuptools.build_meta"
 where = ["src"]
 
 [tool.pytest.ini_options]
+testpaths = ["tests"]
 pythonpath = ["scripts","src"]
 
 [tool.setuptools.package-data]

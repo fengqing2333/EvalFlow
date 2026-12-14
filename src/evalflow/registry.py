@@ -10,9 +10,40 @@ base = yaml.safe_load(Path("configs/pythia_arc_easy.yaml").read_bytes())
 extra = yaml.safe_load(Path("configs/v2.yaml").read_bytes())
 MODEL_DIR = Path("configs/models")
 ID_PATTERN = r"[a-z0-9][a-z0-9.-]*"
+SUBDIR_PATTERN = r"[A-Za-z0-9][A-Za-z0-9/_-]*"
 REVISION_PATTERN = r"[0-9a-f]{40}"
 SHA_PATTERN = r"[0-9a-f]{64}"
 DTYPES = ("float16", "float32", "bfloat16")
+TOP_KEYS = {
+    "id",
+    "name",
+    "repo",
+    "arch",
+    "dtypes",
+    "subdir",
+    "source_manifest",
+    "size_check",
+    "tokenizer",
+    "steps",
+}
+STEP_KEYS = {"revision", "files"}
+TOKENIZER_KEYS = {"model", "step"}
+SIZE_KEYS = {"file", "bytes"}
+
+
+class StrictLoader(yaml.SafeLoader):
+    """SafeLoader that refuses duplicate mapping keys instead of keeping the last."""
+
+    def construct_mapping(self, node, deep=False):
+        seen = set()
+        for key_node, _ in node.value:
+            key = self.construct_object(key_node, deep=deep)
+            check(
+                str(key) not in seen,
+                f"duplicate mapping key {key!r} in model registration",
+            )
+            seen.add(str(key))
+        return super().construct_mapping(node, deep)
 tasks = {"arc_easy": 2366, "hellaswag": 1000, "openbookqa": 500}
 root = Path("runs/v2")
 out = Path("artifacts/v2")
@@ -37,13 +68,27 @@ def load_specs(directory=MODEL_DIR):
     Each file declares id, name, repo, arch, dtypes and frozen steps
     (revision + weight sha256). Optional keys: subdir, source_manifest,
     size_check and a tokenizer reference to another registered model.
-    Stage order is the declared order of the steps mapping.
+    Stage order is the declared order of the steps mapping; labels must
+    carry strictly increasing training-step numbers so pairings cannot
+    silently reverse direction. Unknown keys are rejected so a typo can
+    not silently disable an integrity check.
     """
     specs = {}
     for path in sorted(Path(directory).glob("*.yaml")):
         where = path.name
-        spec = yaml.safe_load(path.read_bytes())
+        try:
+            spec = yaml.load(path.read_bytes(), Loader=StrictLoader)
+        except (yaml.YAMLError, ValueError) as e:
+            raise ValueError(f"{where}: invalid YAML: {e}") from e
+        check(
+            isinstance(spec, dict),
+            f"{where}: top level must be a mapping",
+        )
         mid = _field(spec, "id", where)
+        check(
+            set(spec) <= TOP_KEYS,
+            f"{mid}: unknown keys {sorted(set(spec) - TOP_KEYS)}",
+        )
         check(
             re.fullmatch(ID_PATTERN, mid) and mid == path.stem,
             f"{where}: id must be kebab-safe and match the file name",
@@ -65,8 +110,7 @@ def load_specs(directory=MODEL_DIR):
             subdir is None
             or (
                 isinstance(subdir, str)
-                and subdir.strip()
-                and ".." not in Path(subdir).parts
+                and re.fullmatch(SUBDIR_PATTERN, subdir)
             ),
             f"{mid}: subdir must be a safe relative directory",
         )
@@ -79,6 +123,7 @@ def load_specs(directory=MODEL_DIR):
             size is None
             or (
                 isinstance(size, dict)
+                and set(size) <= SIZE_KEYS
                 and isinstance(size.get("file"), str)
                 and size.get("file").strip()
                 and isinstance(size.get("bytes"), int)
@@ -89,8 +134,20 @@ def load_specs(directory=MODEL_DIR):
         )
         steps = spec.get("steps")
         check(isinstance(steps, dict) and steps, f"{mid}: steps missing")
+        last = None
         for label, step in steps.items():
             check(isinstance(step, dict), f"{mid}/{label}: malformed step")
+            check(
+                set(step) <= STEP_KEYS,
+                f"{mid}/{label}: unknown step keys {sorted(set(step) - STEP_KEYS)}",
+            )
+            num = re.sub(r"\D", "", str(label))
+            check(
+                num and (last is None or int(num) > last),
+                f"{mid}/{label}: stage labels must carry strictly increasing"
+                " training-step numbers",
+            )
+            last = int(num)
             check(
                 re.fullmatch(REVISION_PATTERN, str(step.get("revision"))),
                 f"{mid}/{label}: revision must be a 40-hex commit",
@@ -115,6 +172,7 @@ def load_specs(directory=MODEL_DIR):
             tok is None
             or (
                 isinstance(tok, dict)
+                and set(tok) <= TOKENIZER_KEYS
                 and tok.get("model") in specs
                 and tok.get("step") in specs[tok["model"]]["steps"]
             ),
@@ -153,7 +211,11 @@ def tokenizer_path(m):
     tok = SPECS[m].get("tokenizer")
     if tok is None:
         return None
-    return CACHE / SPECS[tok["model"]]["steps"][tok["step"]]["revision"]
+    ref = SPECS[tok["model"]]
+    path = CACHE / ref["steps"][tok["step"]]["revision"]
+    if ref.get("subdir"):
+        path = path / ref["subdir"]
+    return path
 
 
 def size_check(m):

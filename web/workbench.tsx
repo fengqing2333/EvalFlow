@@ -1,6 +1,13 @@
 import { useState } from "react";
 import { Button, Alert } from "antd";
 import { useQuery } from "@tanstack/react-query";
+import {
+  useLang,
+  usePhases,
+  useStamp,
+  useTerm,
+  useCodes,
+} from "./i18n";
 
 type Any = Record<string, any>;
 export const names: Any = {
@@ -24,32 +31,50 @@ export const phases: Any = {
   inference: "推理中",
   validating: "最终校验",
 };
-export const stamp = (seconds) =>
-  seconds ? new Date(seconds * 1000).toLocaleString("zh-CN") : "—";
 export const shortTask = (name, labels) => labels[name] || name.slice(0, 10);
 
 export function Health({ health, error }) {
+  const { t } = useLang();
+  const phases = usePhases();
+  const stamp = useStamp();
   if (error)
     return (
       <Alert
         type="error"
-        title="API 无响应，请检查 evalflow serve。关闭页面不会停止任务。"
+        title={t(
+          "API 无响应，请检查 evalflow serve。关闭页面不会停止任务。",
+          "API not responding. Check evalflow serve. Closing this page will not stop tasks.",
+        )}
       />
     );
-  if (!health) return <p>正在获取执行进程状态…</p>;
+  if (!health) return <p>{t("正在获取执行进程状态…", "Fetching worker status…")}</p>;
   return (
     <div className={"health " + (health.online ? "" : "warning")}>
-      <b>Worker · {phases[health.phase]}</b>　
-      {health.gpu_busy ? "GPU 锁占用" : "GPU 锁空闲"}　心跳{" "}
-      {stamp(health.heartbeat)}
+      <b>
+        {t("Worker · ", "Worker · ")}
+        {phases[health.phase]}
+      </b>
+
+      {health.gpu_busy
+        ? t("GPU 锁占用", "GPU lock held")
+        : t("GPU 锁空闲", "GPU lock free")}
+      {t("心跳", "Heartbeat")} {stamp(health.heartbeat)}
       {!health.online && (
         <p>
-          已尝试启动 {health.attempts} 次。
+          {t("已尝试启动 ", "Started ")}
+          {health.attempts}
+          {t(" 次。", " time(s). ")}
           {health.phase === "recovering"
-            ? "正在等待进程就绪，请勿重复提交。"
+            ? t("正在等待进程就绪，请勿重复提交。", "Waiting for the process to be ready. Do not resubmit.")
             : health.worker_locked
-              ? "已有进程持锁，请核对日志和心跳，切勿删除锁。"
-              : "查看 artifacts/v3/worker.log 后运行 evalflow worker 恢复原队列。"}
+              ? t(
+                  "已有进程持锁，请核对日志和心跳，切勿删除锁。",
+                  "A process still holds the lock. Check logs and heartbeat; never delete the lock file.",
+                )
+              : t(
+                  "查看 artifacts/v3/worker.log 后运行 evalflow worker 恢复原队列。",
+                  "See artifacts/v3/worker.log, then run evalflow worker to resume the queue.",
+                )}
         </p>
       )}
     </div>
@@ -70,6 +95,7 @@ const template = JSON.stringify({
   review_method: "待审核",
 });
 export function Resources({ catalog, sets, post, labels }) {
+  const { t } = useLang();
   const [text, setText] = useState("");
   const [name, setName] = useState("");
   const [result, show] = useState<Any>();
@@ -82,35 +108,45 @@ export function Resources({ catalog, sets, post, labels }) {
   return (
     <>
       <section>
-        <h2>模型与训练阶段</h2>
+        <h2>{t("模型与训练阶段", "Models and training stages")}</h2>
         {Object.keys(catalog.models).map((m) => (
           <p key={m}>
-            <b>{labels[m]}</b>　
+            <b>{labels[m]}</b>
             {catalog.models[m].map((s) => (
               <span key={s} className="chip">
-                {s} {catalog.missing.includes(m + "/" + s) ? "缺失" : "✓"}
+                {s}{" "}
+                {catalog.missing.includes(m + "/" + s)
+                  ? t("缺失", "missing")
+                  : "✓"}
               </span>
             ))}
           </p>
         ))}
-        <p>文件存在性预检，执行前核对权重哈希、分词器和设备。</p>
+        <p>
+          {t(
+            "文件存在性预检，执行前核对权重哈希、分词器和设备。",
+            "File existence precheck. Weight hashes, tokenizer and device are re-checked before execution.",
+          )}
+        </p>
       </section>
       <section>
-        <h2>选择题数据集</h2>
-        {Object.keys(catalog.tasks).map((t) => (
-          <span className="chip" key={t}>
-            {labels[t]} · {catalog.tasks[t]} 题
+        <h2>{t("选择题数据集", "Multiple-choice datasets")}</h2>
+        {Object.keys(catalog.tasks).map((task) => (
+          <span className="chip" key={task}>
+            {labels[task]} · {catalog.tasks[task]} {t("题", "items")}
           </span>
         ))}
         {sets.data?.map((d) => (
           <p key={d.version}>
-            <b>{d.name}</b>　{d.size} 题　<code>{d.version}</code>
+            <b>{d.name}</b>　{d.size} {t("题", "items")}　<code>{d.version}</code>
           </p>
         ))}
-        <h2>导入 JSONL</h2>
+        <h2>{t("导入 JSONL", "Import JSONL")}</h2>
         <p>
-          每行一道单选题，answer 从 0 开始。审核后将 draft 改为
-          approved。解析及出处仅用于本机复核。
+          {t(
+            "每行一道单选题，answer 从 0 开始。审核后将 draft 改为 approved。解析及出处仅用于本机复核。",
+            "One multiple-choice question per line; answer is zero-based. After review, change draft to approved. Explanations and sources are for local review only.",
+          )}
         </p>
         <a
           href={
@@ -119,9 +155,9 @@ export function Resources({ catalog, sets, post, labels }) {
           }
           download="example.jsonl"
         >
-          下载模板
+          {t("下载模板", "Download template")}
         </a>
-        　
+
         <input
           type="file"
           accept=".jsonl"
@@ -141,8 +177,8 @@ export function Resources({ catalog, sets, post, labels }) {
           onChange={(e) => edit(e.target.value)}
         />
         <input
-          aria-label="题集名称"
-          placeholder="题集名称"
+          aria-label={t("题集名称", "Dataset name")}
+          placeholder={t("题集名称", "Dataset name")}
           value={name}
           onChange={(e) => setName(e.target.value)}
         />
@@ -150,17 +186,19 @@ export function Resources({ catalog, sets, post, labels }) {
           disabled={!text}
           onClick={() => post("datasets/validate", { text }, show)}
         >
-          检查数据
+          {t("检查数据", "Validate")}
         </Button>
         {result && (
           <>
             <p>
-              可解析 {result.size} 题 · {result.errors.length} 项问题 ·{" "}
+              {t("可解析", "Parsed")} {result.size} {t("题", "items")} ·{" "}
+              {result.errors.length} {t("项问题 · ", "issue(s) · ")}{" "}
               {result.version.slice(0, 12)}
             </p>
             {result.errors.map((e) => (
               <p key={e.line} className="negative">
-                第 {e.line} 行 · {e.reason}
+                {t("第", "Line")} {e.line} {t("行 · ", " · ")}
+                {e.reason}
               </p>
             ))}
             {result.rows.map((r) => (
@@ -192,20 +230,26 @@ export function Resources({ catalog, sets, post, labels }) {
                 )
               }
             >
-              冻结版本
+              {t("冻结版本", "Freeze version")}
             </Button>
           </>
         )}
-        {done && <p>已冻结 {done.slice(0, 12)}，可在新建评测中选择。</p>}
+        {done && (
+          <p>
+            {t("已冻结", "Frozen")} {done.slice(0, 12)}
+            {t("，可在新建评测中选择。", ". Select it in New Run.")}
+          </p>
+        )}
       </section>
       <a href="/api/v1/archive/v1" target="_blank" rel="noreferrer">
-        图文与裁判报告 · 只读
+        {t("图文与裁判报告 · 只读", "Vision & judge reports · read-only")}
       </a>
     </>
   );
 }
 
 export function Designer({ catalog, sets, post, labels }) {
+  const { t } = useLang();
   const [cfg, state] = useState<Any>({
     model: "410m",
     task: "openbookqa",
@@ -225,10 +269,10 @@ export function Designer({ catalog, sets, post, labels }) {
   const stages = catalog.models[cfg.model];
   return (
     <section>
-      <h2>自定义实验</h2>
+      <h2>{t("自定义实验", "Custom experiment")}</h2>
       <div className="inputs">
         <label>
-          模型
+          {t("模型", "Model")}
           <select
             value={cfg.model}
             onChange={(e) =>
@@ -247,7 +291,7 @@ export function Designer({ catalog, sets, post, labels }) {
           </select>
         </label>
         <label>
-          题集
+          {t("题集", "Dataset")}
           <select
             value={cfg.task}
             onChange={(e) =>
@@ -262,7 +306,7 @@ export function Designer({ catalog, sets, post, labels }) {
           </select>
         </label>
         <label>
-          推理精度
+          {t("推理精度", "Precision")}
           <select
             value={cfg.dtype}
             onChange={(e) => change({ dtype: e.target.value })}
@@ -273,7 +317,7 @@ export function Designer({ catalog, sets, post, labels }) {
         </label>
         {["size", "seed", "shard"].map((k, i) => (
           <label key={k}>
-            {["样本数", "随机种子", "分片大小"][i]}
+            {t(["样本数", "随机种子", "分片大小"][i], ["Samples", "Seed", "Shard size"][i])}
             <input
               type="number"
               value={cfg[k]}
@@ -285,7 +329,7 @@ export function Designer({ catalog, sets, post, labels }) {
         ))}
       </div>
       <p>
-        选择至少两个阶段　
+        {t("选择至少两个阶段　", "Select at least two stages　")}
         {stages.map((s) => (
           <label key={s} className="chip">
             <input
@@ -303,7 +347,12 @@ export function Designer({ catalog, sets, post, labels }) {
           </label>
         ))}
       </p>
-      <p>零样本 · Batch 1 · 原始对数似然与长度归一化 · 并列取首项</p>
+      <p>
+        {t(
+          "零样本 · Batch 1 · 原始对数似然与长度归一化 · 并列取首项",
+          "Zero-shot · Batch 1 · raw log-likelihood and length-normalized · ties go to the first option",
+        )}
+      </p>
       <Button
         disabled={cfg.stages.length < 2}
         onClick={() => {
@@ -313,26 +362,36 @@ export function Designer({ catalog, sets, post, labels }) {
           );
         }}
       >
-        预览自定义实验
+        {t("预览自定义实验", "Preview custom experiment")}
       </Button>
       {plan && (
         <>
           <p>
-            {plan.runs.length} 个阶段，共 {plan.total} 条预测　协议{" "}
+            {plan.runs.length} {t("个阶段，共", "stage(s), ")} {plan.total}{" "}
+            {t("条预测　协议", " predictions　protocol ")}{" "}
             {plan.config.protocol.slice(0, 12)}
           </p>
           <p>
-            相对默认配置　
+            {t("相对默认配置　", "Versus defaults　")}
             {[
               cfg.dtype !== "float16" ? "FP32" : "",
-              cfg.shard !== 50 ? "分片 " + cfg.shard : "",
-              cfg.seed !== 42 ? "种子 " + cfg.seed : "",
+              cfg.shard !== 50 ? t("分片 ", "shard ") + cfg.shard : "",
+              cfg.seed !== 42 ? t("种子 ", "seed ") + cfg.seed : "",
             ]
               .filter(Boolean)
-              .join(" / ") || "精度、种子、分片相同"}
-            。独立探索实验，仅恢复本任务校验通过的分片。
+              .join(" / ") ||
+              t("精度、种子、分片相同", "precision, seed and shard unchanged")}
+            。{t(
+              "独立探索实验，仅恢复本任务校验通过的分片。",
+              " Independent exploratory run; only shards validated for this task are reused.",
+            )}
           </p>
-          {plan.missing.length > 0 && <p>资源缺失 {plan.missing.join("、")}</p>}
+          {plan.missing.length > 0 && (
+            <p>
+              {t("资源缺失 ", "Missing resources ")}
+              {plan.missing.join("、")}
+            </p>
+          )}
           <Button
             type="primary"
             disabled={!!plan.missing.length}
@@ -344,7 +403,7 @@ export function Designer({ catalog, sets, post, labels }) {
               })
             }
           >
-            提交自定义实验
+            {t("提交自定义实验", "Submit custom experiment")}
           </Button>
         </>
       )}
@@ -353,31 +412,47 @@ export function Designer({ catalog, sets, post, labels }) {
 }
 
 export function Controls({ stats, kind }) {
+  const { t } = useLang();
   return (
     <section>
-      <h2>{kind === "precision" ? "精度对照 · FP16 → FP32" : "同条件复跑"}</h2>
+      <h2>
+        {kind === "precision"
+          ? t("精度对照 · FP16 → FP32", "Precision check · FP16 → FP32")
+          : t("同条件复跑", "Same-condition rerun")}
+      </h2>
       {stats.map((s) => (
         <details key={s.step}>
           <summary>
-            {s.step}　预测一致 {((1 - s.changed / s.n) * 100).toFixed(2)}% ·{" "}
-            {s.changed}/{s.n} 题改变
+            {s.step}　{t("预测一致 ", "Predictions match ")}
+            {((1 - s.changed / s.n) * 100).toFixed(2)}% ·{" "}
+            {s.changed}/{s.n} {t("题改变", " changed")}
           </summary>
           <p>
-            对变错 {s.B}　错变对 {s.C}　准确率变化 {(100 * s.delta).toFixed(2)}{" "}
-            pp　并列 {s.ties.join(" → ")}　归一化预测改变 {s.norm_changed}
+            {t("对变错", "Right→Wrong")} {s.B}　{t("错变对", "Wrong→Right")}{" "}
+            {s.C}　{t("准确率变化", "Accuracy change ")}{" "}
+            {(100 * s.delta).toFixed(2)} pp　{t("并列", "Ties ")}
+            {s.ties.join(" → ")}
+            {t("归一化预测改变", "Normalized prediction changes ")}
+            {s.norm_changed}
           </p>
           <p>
-            最大候选分数绝对差 {s.max_error}　耗时{" "}
-            {s.seconds.map((x) => x.toFixed(1)).join(" → ")} s　峰值{" "}
+            {t("最大候选分数绝对差", "Max absolute score gap ")} {s.max_error}
+            {t("耗时", "Time ")}
+            {s.seconds.map((x) => x.toFixed(1)).join(" → ")} s
+            {t("峰值", "Peak ")}
             {s.peak.join(" → ")} MiB
           </p>
           {s.details?.map((r) => (
             <details key={r.id}>
               <summary>
-                {r.id}　{r.before} → {r.after}　{r.changed ? "预测变化" : ""}
-                　分差 {r.gaps.map((x) => x.toFixed(5)).join(" → ")}
+                {r.id}　{r.before} → {r.after}
+                {r.changed ? t("预测变化", "Changed") : ""}
+                {t("分差", "Gap ")} {r.gaps.map((x) => x.toFixed(5)).join(" → ")}
               </summary>
-              <p>正确下标 {r.gold} · 从 0 起算</p>
+              <p>
+                {t("正确下标", "Correct index")} {r.gold} ·{" "}
+                {t("从 0 起算", "zero-based")}
+              </p>
               {r.scores.map((scores, i) => (
                 <p key={i}>{scores.map((x) => x.toFixed(6)).join(" / ")}</p>
               ))}
@@ -390,6 +465,7 @@ export function Controls({ stats, kind }) {
 }
 
 export function ControlDetails({ api, job }) {
+  const { t } = useLang();
   const stats = useQuery({
     queryKey: ["control", job.id],
     queryFn: () => api("jobs/" + job.id + "/controls"),
@@ -397,21 +473,18 @@ export function ControlDetails({ api, job }) {
   return stats.data ? (
     <Controls stats={stats.data} kind={job.mode} />
   ) : (
-    <p>{stats.error ? "对照校验失败" : "正在核验父实验…"}</p>
+    <p>
+      {stats.error
+        ? t("对照校验失败", "Control validation failed")
+        : t("正在核验父实验…", "Validating parent experiment…")}
+    </p>
   );
 }
 
-const codes = {
-  "111": "始终正确",
-  "000": "始终错误",
-  "011": "中期起正确",
-  "001": "仅晚期正确",
-  "100": "中期起错误",
-  "110": "晚期答错",
-  "101": "中期错后恢复",
-  "010": "仅中期正确",
-};
 export function Pattern({ summary, code = "", filter }: Any) {
+  const { t } = useLang();
+  const codes = useCodes();
+  const term = useTerm();
   const n = Object.values<number>(summary.counts).reduce((a, b) => a + b, 0);
   return (
     <>
@@ -430,16 +503,17 @@ export function Pattern({ summary, code = "", filter }: Any) {
         ))}
       </div>
       <p>
-        共 {n} 题，1 为正确。首末正确性相同、中期不同的有{" "}
-        {summary.counts["101"] + summary.counts["010"]} 题。
+        {t("共", "Of ")} {n} {t("题，1 为正确。首末正确性相同、中期不同的有", " questions, 1 means correct. Same first/last correctness but different mid-stage: ")}{" "}
+        {summary.counts["101"] + summary.counts["010"]} {t("题。", " questions.")}
       </p>
       {summary.categories.map((c) => (
         <div className="trend" key={c.name}>
-          <b>{c.name || "答对题数"}</b>
+          <b>{term(c.name) || t("答对题数", "Correct answers")}</b>
           {c.correct.map((x, i) => (
             <div key={i}>
               <small>
-                {["早", "中", "晚"][i]} {x}/{c.n}
+                {[t("早", "Early"), t("中", "Mid"), t("晚", "Late")][i]} {x}/
+                {c.n}
               </small>
               <i style={{ width: (100 * x) / c.n + "%" }} />
             </div>

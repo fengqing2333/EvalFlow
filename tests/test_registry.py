@@ -191,7 +191,67 @@ def test_load_specs_rejects_invalid(tmp_path):
         registry.load_specs(tmp_path)
 
 
-def test_tokenizer_self_reference_is_allowed(tmp_path):
+def test_load_specs_rejects_malformed_yaml(tmp_path):
+    files = [
+        b"",
+        b"- just\n- a\nlist\n",
+        b"id: [unclosed\n",
+        (
+            b"id: a\nname: A\nrepo: local/a\narch: llama\ndtypes: [float16]\n"
+            b"steps:\n  step0:\n    revision: " + b"a" * 40 + b"\n"
+            b"    files: {m: " + b"b" * 64 + b"}\n"
+            b"steps:\n  step1:\n    revision: " + b"a" * 40 + b"\n"
+            b"    files: {m: " + b"b" * 64 + b"}\n"
+        ),
+    ]
+    for body in files:
+        (tmp_path / "b.yaml").write_bytes(body)
+        with pytest.raises(ValueError, match="b.yaml"):
+            registry.load_specs(tmp_path)
+        (tmp_path / "b.yaml").unlink()
+
+
+def test_load_specs_rejects_sloppy_entries(tmp_path):
+    steps = {
+        "step10000": {"revision": "a" * 40, "files": {"m.bin": "b" * 64}},
+        "step50000": {"revision": "c" * 40, "files": {"m.bin": "d" * 64}},
+    }
+    cases = {
+        "absolute-subdir": dict(valid_spec("a"), subdir="D:/escape"),
+        "drive-letter-subdir": dict(valid_spec("a"), subdir="C:\\escape"),
+        "unknown-top-key": dict(valid_spec("a"), size_chek={"file": "m.bin"}),
+        "unknown-step-key": dict(
+            valid_spec("a"),
+            steps={"step0": {"revision": "a" * 40, "files": {"m": "b" * 64}, "sha": "x"}},
+        ),
+        "unknown-tokenizer-key": dict(
+            valid_spec("a"), tokenizer={"model": "a", "step": "step0", "extra": 1}
+        ),
+        "unknown-size-key": dict(
+            valid_spec("a"), size_check={"file": "m.bin", "bytes": 1, "extra": 2}
+        ),
+    }
+    for name, spec in cases.items():
+        (tmp_path / "a.yaml").write_bytes(yaml.safe_dump(spec).encode())
+        with pytest.raises(ValueError):
+            registry.load_specs(tmp_path)
+        (tmp_path / "a.yaml").unlink()
+    reversed_spec = dict(valid_spec("a"), steps=dict(reversed(list(steps.items()))))
+    (tmp_path / "a.yaml").write_bytes(
+        yaml.safe_dump(reversed_spec, sort_keys=False).encode()
+    )
+    with pytest.raises(ValueError, match="increasing"):
+        registry.load_specs(tmp_path)
+
+
+def test_tokenizer_path_applies_referenced_subdir(tmp_path, monkeypatch):
+    specs = copy.deepcopy(registry.SPECS)
+    monkeypatch.setattr(registry, "CACHE", tmp_path)
+    rev = tmp_path / specs["410m"]["steps"]["step143000"]["revision"]
+    assert registry.tokenizer_path("2.8b") == rev
+    specs["410m"]["subdir"] = "original"
+    monkeypatch.setattr(registry, "SPECS", specs)
+    assert registry.tokenizer_path("2.8b") == rev / "original"
     spec = valid_spec("a")
     spec["tokenizer"] = {"model": "a", "step": "step0"}
     (tmp_path / "a.yaml").write_bytes(yaml.safe_dump(spec).encode())
