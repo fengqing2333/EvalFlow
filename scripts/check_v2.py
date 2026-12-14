@@ -8,6 +8,7 @@ with sync_playwright() as p:
     )
     offline = "--offline" in sys.argv
     page = browser.new_page(offline=offline)
+    page.add_init_script("try{localStorage.setItem('evalflow-lang','zh')}catch(e){}")
     errors = []
     page.on("pageerror", lambda e: errors.append(str(e)))
     if offline:
@@ -43,6 +44,24 @@ with sync_playwright() as p:
         page.wait_for_timeout(500)
         assert page.evaluate("document.documentElement.scrollWidth<=innerWidth+1")
     click("实验总览")
+    assert not errors, errors
+    # The workbench defaults to English since v4.2.1; sweep every view in
+    # English as well (navigation by position, labels stay language-free).
+    en = browser.new_page(offline=offline)
+    en.add_init_script("try{localStorage.setItem('evalflow-lang','en')}catch(e){}")
+    en.on("pageerror", lambda e: errors.append(str(e)))
+    if offline:
+        en.on(
+            "request",
+            lambda r: errors.append(r.url) if r.url.startswith("http") else None,
+        )
+    en.goto(page.url)
+    en.locator("nav button").first.wait_for()
+    nav = en.locator("nav button")
+    for i in range(nav.count()):
+        nav.nth(i).click()
+        en.wait_for_timeout(400)
+        assert en.evaluate("document.documentElement.scrollWidth<=innerWidth+1")
     assert not errors, errors
     print("OK", page.url)
     browser.close()

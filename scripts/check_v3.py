@@ -10,6 +10,7 @@ def test(p, channel, offline):
     browser = p.chromium.launch(channel=channel)
     errors = []
     page = browser.new_page(offline=offline, viewport={"width": 1440, "height": 940})
+    page.add_init_script("try{localStorage.setItem('evalflow-lang','zh')}catch(e){}")
     page.on("pageerror", lambda exc: errors.append(str(exc)))
     if offline:
         page.on(
@@ -81,6 +82,26 @@ def test(p, channel, offline):
         check_layout()
         click("实验报告")
         check_layout()
+    assert not errors, errors
+    # English pass: the workbench defaults to English since v4.2.1. Sweep
+    # every view by position and assert no page errors or overflow.
+    en = browser.new_page(offline=offline, viewport={"width": 1440, "height": 940})
+    en.add_init_script("try{localStorage.setItem('evalflow-lang','en')}catch(e){}")
+    en.on("pageerror", lambda exc: errors.append(str(exc)))
+    if offline:
+        en.on(
+            "request",
+            lambda r: errors.append(r.url) if r.url.startswith("http") else None,
+        )
+    en.goto(url)
+    en.locator("nav button").first.wait_for()
+    nav = en.locator("nav button")
+    for i in range(nav.count()):
+        nav.nth(i).click()
+        en.wait_for_timeout(400)
+        assert en.evaluate(
+            "document.documentElement.scrollWidth<=innerWidth+1"
+        ), (channel, "en", en.url)
     assert not errors, errors
     print(channel, offline, "OK", flush=True)
     browser.close()
