@@ -1,0 +1,77 @@
+name: Bug 报告
+description: 报告可复现的缺陷或异常行为
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        感谢反馈。提交前请先搜索已有 Issue，并删除日志、配置和截图中的密钥、token、真实题面与逐题证据。
+        安全漏洞请勿在此公开，请按[贡献指南](https://github.com/fengqing2333/EvalFlow/blob/main/CONTRIBUTING.md)中的私密渠道报告。
+  - type: textarea
+    id: description
+    attributes:
+      label: 问题描述
+      description: 发生了什么？期望的结果与实际结果分别是什么？
+    validations:
+      required: true
+  - type: textarea
+    id: reproduce
+    attributes:
+      label: 复现步骤
+      description: 请给出完整命令、配置或点击路径，并说明能否在干净克隆中复现。
+      placeholder: |
+        1. ...
+        2. ...
+        3. ...
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: 日志与报错
+      description: 请先删除密钥、token、本机敏感路径、题面与逐题证据。
+      render: text
+    validations:
+      required: false
+  - type: dropdown
+    id: area
+    attributes:
+      label: 涉及模块
+      options:
+        - 工作台界面 / Web
+        - 任务队列与恢复
+        - 模型注册表
+        - 题集与冻结
+        - 评测推理与评分
+        - 对照分析与抽样风险
+        - 报告与导出
+        - 文档与安装
+        - 不确定
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: EvalFlow 版本或提交号
+      description: 可运行 `evalflow --version` 或 `git rev-parse --short HEAD` 获取。
+      placeholder: "4.2.3 或 bcee857"
+    validations:
+      required: true
+  - type: textarea
+    id: environment
+    attributes:
+      label: 运行环境
+      description: 操作系统、Python、Node.js、显卡、CUDA 驱动版本；界面问题请附浏览器与窗口尺寸。
+      placeholder: Windows 11 x64 / Python 3.11.x / Node.js 24 / RTX 4070 / CUDA ...
+    validations:
+      required: true
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: 提交前确认
+      options:
+        - label: 我已搜索现有 Issue，确认没有重复报告
+          required: true
+        - label: 我已删除日志和截图中的密钥、token、题面与逐题证据
+          required: true

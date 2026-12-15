@@ -100,3 +100,7 @@ python scripts/analyze_sampling.py --all --format csv
 | 抽样风险 | [sampling.py](src/evalflow/sampling.py) · [analyze_sampling.py](scripts/analyze_sampling.py) | [复现记录](docs/validation-v4.md) · [数据与命令行测试](tests/test_sampling_data.py) |
 
 EvalFlow 使用 [EleutherAI 的 lm-evaluation-harness](https://github.com/EleutherAI/lm-evaluation-harness) 构造评测请求并计算指标。题集冻结、分片恢复、配对校验、变化轨迹和抽样风险计算由本仓库实现。
+
+## 贡献
+
+欢迎提交问题、建议和代码。开始之前请阅读[贡献指南](CONTRIBUTING.md)，其中说明了开发环境搭建、提交流程、提交信息格式、测试要求以及数据和隐私约定。

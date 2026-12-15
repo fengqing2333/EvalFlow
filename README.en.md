@@ -100,3 +100,7 @@ After installing the workbench dependencies, run the tests from the repository r
 | Sampling risk | [sampling.py](src/evalflow/sampling.py) · [analyze_sampling.py](scripts/analyze_sampling.py) | [Reproduction record](docs/validation-v4.md) · [Data and CLI tests](tests/test_sampling_data.py) |
 
 EvalFlow uses [EleutherAI's lm-evaluation-harness](https://github.com/EleutherAI/lm-evaluation-harness) to build evaluation requests and compute metrics. Item-set freezing, shard recovery, paired validation, change trajectories and the sampling-risk computation are implemented in this repository.
+
+## Contributing
+
+Issues, suggestions and code contributions are welcome. Please read the [contributing guide](CONTRIBUTING.md) first; it covers environment setup, the pull request workflow, commit message conventions, testing requirements, and data and privacy rules. The guide is written in Chinese with an English summary at the end.
