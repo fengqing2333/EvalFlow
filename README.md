@@ -1,19 +1,27 @@
-<h1 align="center">EvalFlow</h1>
+<div align="center">
 
-<p align="center">
-  <a href="https://github.com/fengqing2333/EvalFlow/actions/workflows/tests.yml"><img alt="CPU checks" src="https://github.com/fengqing2333/EvalFlow/actions/workflows/tests.yml/badge.svg?branch=main"></a>
-  <a href="https://github.com/fengqing2333/EvalFlow/tree/v4.2.3"><img alt="Version 4.2.3" src="https://img.shields.io/badge/version-4.2.3-2563eb"></a>
-  <img alt="Python 3.11" src="https://img.shields.io/badge/Python-3.11-3776ab">
-  <a href="LICENSE"><img alt="License: MIT" src="https://img.shields.io/badge/license-MIT-green"></a>
-</p>
+# EvalFlow
 
-<p align="center"><b>简体中文</b> | <a href="README.en.md">English</a></p>
+**本地大语言模型评测工作台：比较同一模型在不同训练阶段的表现**
+
+**简体中文** | [English](README.en.md)
+
+[![Version](https://img.shields.io/badge/version-v4.2.3-2563eb.svg)](https://github.com/fengqing2333/EvalFlow/tree/v4.2.3)
+[![License: MIT](https://img.shields.io/badge/License-MIT-16a34a.svg)](LICENSE)
+[![Python 3.11](https://img.shields.io/badge/python-3.11-3776ab.svg)](pyproject.toml)
+[![CPU checks](https://github.com/fengqing2333/EvalFlow/actions/workflows/tests.yml/badge.svg?branch=main)](https://github.com/fengqing2333/EvalFlow/actions/workflows/tests.yml)
+
+</div>
+
+---
 
 **EvalFlow 是一个本地大语言模型评测工作台，用于比较同一模型在不同训练阶段的表现。** 你可以在单张显卡上运行多个检查点，跟踪各项任务的准确率，再逐题查看模型的答案和选项得分。
 
 以 OpenBookQA 的 500 道题为例，Pythia-410M 在训练到 1 万步和 14.3 万步时都答对了 90 道，准确率同为 18%。逐题对照发现，**两次都答对的只有 65 道**。后期模型新答对了 25 道题，也答错了 25 道原本能答对的题。
 
 ![EvalFlow 实验总览。第一行右侧的 OpenBookQA 对照中，两次准确率均为 18%，对变错和错变对各 25 题。](docs/images/workbench.png)
+
+---
 
 ## 主要功能
 
@@ -23,6 +31,8 @@
 - **分析抽样风险**　用独立的 Python 脚本计算只抽部分题目时，两个检查点的排名与完整题集相反的概率。
 - **登记新模型**　模型注册表由 `configs/models/*.yaml` 加载：每个文件声明检查点 commit、权重 SHA-256、架构和精度支持，加载时校验格式与分词器引用。加入新模型只需新增一份登记文件，不改源码。
 - **中英双语界面**　工作台默认中文，可通过右上角 🌐 按钮切换为英文，选择会保存在浏览器中。
+
+---
 
 ## 快速开始
 
@@ -70,6 +80,8 @@ python scripts/analyze_sampling.py
 
 [算法实现](src/evalflow/sampling.py) · [穷举测试](tests/test_sampling.py) · [完整结果 CSV](docs/sampling-results.csv) · [计算方法与限制](docs/sampling-risk.md)
 
+---
+
 ## 实验覆盖范围
 
 | 模型 | 训练步数 |
@@ -84,6 +96,8 @@ python scripts/analyze_sampling.py
 ```bash
 python scripts/analyze_sampling.py --all --format csv
 ```
+
+---
 
 ## 开发与验证
 
@@ -101,6 +115,9 @@ python scripts/analyze_sampling.py --all --format csv
 
 EvalFlow 使用 [EleutherAI 的 lm-evaluation-harness](https://github.com/EleutherAI/lm-evaluation-harness) 构造评测请求并计算指标。题集冻结、分片恢复、配对校验、变化轨迹和抽样风险计算由本仓库实现。
 
-## 贡献
+---
 
-欢迎提交问题、建议和代码。开始之前请阅读[贡献指南](CONTRIBUTING.md)，其中说明了开发环境搭建、提交流程、提交信息格式、测试要求以及数据和隐私约定。
+## 贡献与开源许可
+
+- **贡献指南**：欢迎提交问题、建议和代码，开始之前请阅读[贡献指南](CONTRIBUTING.md)，其中说明了开发环境搭建、提交流程、提交信息格式、测试要求以及数据和隐私约定。
+- **开源许可**：本项目采用 [MIT License](LICENSE) 开源。

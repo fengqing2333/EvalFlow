@@ -1,19 +1,27 @@
-<h1 align="center">EvalFlow</h1>
+<div align="center">
 
-<p align="center">
-  <a href="https://github.com/fengqing2333/EvalFlow/actions/workflows/tests.yml"><img alt="CPU checks" src="https://github.com/fengqing2333/EvalFlow/actions/workflows/tests.yml/badge.svg?branch=main"></a>
-  <a href="https://github.com/fengqing2333/EvalFlow/tree/v4.2.3"><img alt="Version 4.2.3" src="https://img.shields.io/badge/version-4.2.3-2563eb"></a>
-  <img alt="Python 3.11" src="https://img.shields.io/badge/Python-3.11-3776ab">
-  <a href="LICENSE"><img alt="License: MIT" src="https://img.shields.io/badge/license-MIT-green"></a>
-</p>
+# EvalFlow
 
-<p align="center"><a href="README.md">简体中文</a> | <b>English</b></p>
+**A Local LLM Evaluation Workbench for Comparing One Model Across Its Training Stages**
+
+[简体中文](README.md) | **English**
+
+[![Version](https://img.shields.io/badge/version-v4.2.3-2563eb.svg)](https://github.com/fengqing2333/EvalFlow/tree/v4.2.3)
+[![License: MIT](https://img.shields.io/badge/License-MIT-16a34a.svg)](LICENSE)
+[![Python 3.11](https://img.shields.io/badge/python-3.11-3776ab.svg)](pyproject.toml)
+[![CPU checks](https://github.com/fengqing2333/EvalFlow/actions/workflows/tests.yml/badge.svg?branch=main)](https://github.com/fengqing2333/EvalFlow/actions/workflows/tests.yml)
+
+</div>
+
+---
 
 **EvalFlow is a local LLM evaluation workbench for comparing one model across its training stages.** Run multiple checkpoints on a single GPU, track per-task accuracy, then drill into each item to see the model's answer and per-choice scores.
 
 Take the 500 OpenBookQA items as an example: Pythia-410M answered 90 of them correctly at both step 10k and step 143k — 18% accuracy in both cases. The item-level comparison shows that **only 65 items were answered correctly in both runs**. The later model newly answers 25 items, and also gets 25 items wrong that it could answer earlier.
 
 ![EvalFlow overview. In the OpenBookQA comparison on the first row, both checkpoints score 18%, with 25 right-to-wrong and 25 wrong-to-right flips.](docs/images/workbench.png)
+
+---
 
 ## Key Features
 
@@ -23,6 +31,8 @@ Take the 500 OpenBookQA items as an example: Pythia-410M answered 90 of them cor
 - **Analyze sampling risk**　A standalone Python script computes the probability that, when only a subset of items is drawn, the ranking of two checkpoints on the subset disagrees with the full item set.
 - **Register new models**　The model registry loads from `configs/models/*.yaml`: each file declares checkpoint commit, weight SHA-256, architecture and precision support, validated at load time together with tokenizer references. Adding a model means adding one registration file — no source changes.
 - **Bilingual workbench UI**　The workbench defaults to Chinese; switch to English with the 🌐 button in the top-right corner. Your choice is stored in the browser.
+
+---
 
 ## Quick Start
 
@@ -70,6 +80,8 @@ From 50k to 143k steps the model gains 40 net correct answers on the full item s
 
 [Algorithm](src/evalflow/sampling.py) · [Exhaustive tests](tests/test_sampling.py) · [Full results CSV](docs/sampling-results.csv) · [Method and limitations](docs/sampling-risk.md)
 
+---
+
 ## Evaluation Coverage
 
 | Model | Training steps |
@@ -84,6 +96,8 @@ All 126 published rows — sampling sizes 50, 100, 200, 500 and the full set —
 ```bash
 python scripts/analyze_sampling.py --all --format csv
 ```
+
+---
 
 ## Development and Validation
 
@@ -101,6 +115,9 @@ After installing the workbench dependencies, run the tests from the repository r
 
 EvalFlow uses [EleutherAI's lm-evaluation-harness](https://github.com/EleutherAI/lm-evaluation-harness) to build evaluation requests and compute metrics. Item-set freezing, shard recovery, paired validation, change trajectories and the sampling-risk computation are implemented in this repository.
 
-## Contributing
+---
 
-Issues, suggestions and code contributions are welcome. Please read the [contributing guide](CONTRIBUTING.md) first; it covers environment setup, the pull request workflow, commit message conventions, testing requirements, and data and privacy rules. The guide is written in Chinese with an English summary at the end.
+## Contributing and License
+
+- **Contributing guide**: Issues, suggestions and code contributions are welcome. Please read the [contributing guide](CONTRIBUTING.md) first; it covers environment setup, the pull request workflow, commit message conventions, testing requirements, and data and privacy rules. The guide is written in Chinese with an English summary at the end.
+- **License**: EvalFlow is released under the [MIT License](LICENSE).
