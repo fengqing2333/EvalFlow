@@ -15,6 +15,8 @@
 
 ---
 
+## 项目简介
+
 **EvalFlow 是一个本地大语言模型评测工作台，用于比较同一模型在不同训练阶段的表现。** 你可以在单张显卡上运行多个检查点，跟踪各项任务的准确率，再逐题查看模型的答案和选项得分。
 
 以 OpenBookQA 的 500 道题为例，Pythia-410M 在训练到 1 万步和 14.3 万步时都答对了 90 道，准确率同为 18%。逐题对照发现，**两次都答对的只有 65 道**。后期模型新答对了 25 道题，也答错了 25 道原本能答对的题。
@@ -114,6 +116,28 @@ python scripts/analyze_sampling.py --all --format csv
 | 抽样风险 | [sampling.py](src/evalflow/sampling.py) · [analyze_sampling.py](scripts/analyze_sampling.py) | [复现记录](docs/validation-v4.md) · [数据与命令行测试](tests/test_sampling_data.py) |
 
 EvalFlow 使用 [EleutherAI 的 lm-evaluation-harness](https://github.com/EleutherAI/lm-evaluation-harness) 构造评测请求并计算指标。题集冻结、分片恢复、配对校验、变化轨迹和抽样风险计算由本仓库实现。
+
+---
+
+## 仓库目录结构
+
+```text
+EvalFlow/
+├── .github/workflows/           # CPU 自动化检查（tests.yml）
+├── configs/                     # 模型注册表（models/）与实验、题集配置（experiments/）
+├── docs/                        # 工作台指南、架构说明、验证记录与界面截图
+├── examples/                    # 公开抽样配对计数（sampling_counts.json）
+├── scripts/                     # 评测、复算、审计与环境检查脚本
+├── src/evalflow/                # 核心库（registry / jobs / results / diagnosis / sampling / server 等）
+├── tests/                       # pytest 回归测试（含抽样穷举测试）
+├── web/                         # 工作台前端（Vite + TypeScript）
+├── CONTRIBUTING.md              # 贡献与复现规范
+├── LICENSE                      # MIT 开源许可证
+├── pyproject.toml               # 项目元数据与依赖锁定
+└── uv.lock                      # uv 锁文件
+```
+
+模型权重与题集缓存（`.cache/`）、运行产物（`runs/`、`artifacts/`）与本地导入数据（`data/raw/`）不纳入 Git 版本控制，由脚本在首次运行时下载或生成。
 
 ---
 

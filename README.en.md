@@ -15,6 +15,8 @@
 
 ---
 
+## Overview
+
 **EvalFlow is a local LLM evaluation workbench for comparing one model across its training stages.** Run multiple checkpoints on a single GPU, track per-task accuracy, then drill into each item to see the model's answer and per-choice scores.
 
 Take the 500 OpenBookQA items as an example: Pythia-410M answered 90 of them correctly at both step 10k and step 143k — 18% accuracy in both cases. The item-level comparison shows that **only 65 items were answered correctly in both runs**. The later model newly answers 25 items, and also gets 25 items wrong that it could answer earlier.
@@ -114,6 +116,28 @@ After installing the workbench dependencies, run the tests from the repository r
 | Sampling risk | [sampling.py](src/evalflow/sampling.py) · [analyze_sampling.py](scripts/analyze_sampling.py) | [Reproduction record](docs/validation-v4.md) · [Data and CLI tests](tests/test_sampling_data.py) |
 
 EvalFlow uses [EleutherAI's lm-evaluation-harness](https://github.com/EleutherAI/lm-evaluation-harness) to build evaluation requests and compute metrics. Item-set freezing, shard recovery, paired validation, change trajectories and the sampling-risk computation are implemented in this repository.
+
+---
+
+## Repository Structure
+
+```text
+EvalFlow/
+├── .github/workflows/           # CPU-only automated checks (tests.yml)
+├── configs/                     # Model registry (models/) and experiment/item-set configs (experiments/)
+├── docs/                        # Workbench guide, architecture notes, validation records and UI screenshots
+├── examples/                    # Published sampling paired counts (sampling_counts.json)
+├── scripts/                     # Evaluation, recompute, audit and environment-check scripts
+├── src/evalflow/                # Core library (registry / jobs / results / diagnosis / sampling / server, ...)
+├── tests/                       # pytest regression suite (including exhaustive sampling tests)
+├── web/                         # Workbench frontend (Vite + TypeScript)
+├── CONTRIBUTING.md              # Contribution and reproduction guide
+├── LICENSE                      # MIT License
+├── pyproject.toml               # Project metadata and dependency pins
+└── uv.lock                      # uv lock file
+```
+
+Model and item-set caches (`.cache/`), run artifacts (`runs/`, `artifacts/`) and locally imported data (`data/raw/`) are not tracked by Git; scripts download or generate them on first run.
 
 ---
 
