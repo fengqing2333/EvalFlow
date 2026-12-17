@@ -251,12 +251,20 @@ export function Resources({ catalog, sets, post, labels }) {
 
 export function Designer({ catalog, sets, post, labels }) {
   const { t } = useLang();
+  // Prefer the 410m default when registered; otherwise fall back to the
+  // first model so the designer never starts from a missing registration.
+  const initial =
+    catalog.models["410m"] !== undefined
+      ? "410m"
+      : Object.keys(catalog.models)[0];
   const [cfg, state] = useState<Any>({
-    model: "410m",
+    model: initial,
     task: "openbookqa",
-    stages: catalog.models["410m"],
+    stages: catalog.models[initial],
     size: 10,
-    dtype: "float16",
+    dtype: (catalog.dtypes?.[initial] || ["float16"]).includes("float16")
+      ? "float16"
+      : (catalog.dtypes?.[initial] || ["float16"])[0],
     seed: 42,
     shard: 50,
   });
@@ -276,13 +284,14 @@ export function Designer({ catalog, sets, post, labels }) {
           {t("模型", "Model")}
           <select
             value={cfg.model}
-            onChange={(e) =>
+            onChange={(e) => {
+              const dt = catalog.dtypes?.[e.target.value] || ["float16"];
               change({
                 model: e.target.value,
                 stages: catalog.models[e.target.value],
-                dtype: "float16",
-              })
-            }
+                dtype: dt.includes("float16") ? "float16" : dt[0],
+              });
+            }}
           >
             {Object.keys(catalog.models).map((m) => (
               <option key={m} value={m}>
@@ -312,10 +321,11 @@ export function Designer({ catalog, sets, post, labels }) {
             value={cfg.dtype}
             onChange={(e) => change({ dtype: e.target.value })}
           >
-            <option value="float16">FP16</option>
-            {(catalog.dtypes?.[cfg.model] || []).includes("float32") && (
-              <option value="float32">FP32</option>
-            )}
+            {(catalog.dtypes?.[cfg.model] || ["float16"]).map((d) => (
+              <option key={d} value={d}>
+                {{ float16: "FP16", float32: "FP32", bfloat16: "BF16" }[d] || d}
+              </option>
+            ))}
           </select>
         </label>
         {["size", "seed", "shard"].map((k, i) => (

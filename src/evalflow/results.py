@@ -84,10 +84,14 @@ def summarize(j):
     if len(j["runs"]) == 1:
         # Single-condition experiment (e.g. a final-release model): there is
         # no pair to compare, so report one accuracy summary instead of an
-        # empty comparison list.
+        # empty comparison list. Keep the evidence chain as strong as the
+        # paired path: the stored run state must bind to this exact plan.
         m, a, t = j["runs"][0]
-        p, rows = collect(location(j) / "0")
+        folder = location(j) / "0"
+        p, rows = collect(folder)
         check(p["model"] == m and p["step"] == a and p["task"] == t, "Run identity")
+        state = load(folder / "model.json")
+        check(state["plan"] == digest(p), "Plan identity")
         n = len(rows)
         return [
             dict(

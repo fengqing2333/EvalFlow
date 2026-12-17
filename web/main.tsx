@@ -128,6 +128,10 @@ function App() {
     refetchInterval: 15000,
   });
   token = cat.data?.token;
+  // Registered model display names come from the server (single source of
+  // truth: the registry specs); merge them into the static label table so
+  // newly registered models never render as blank names.
+  if (cat.data?.names) Object.assign(labels, cat.data.names);
   const jobs = useQuery({
     queryKey: ["jobs"],
     queryFn: () => api("jobs"),

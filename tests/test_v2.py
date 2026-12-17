@@ -70,6 +70,58 @@ def test_api(isolated):
     asyncio.run(run())
 
 
+def test_catalog_matches_specs_and_samples_guard(isolated):
+    """Catalog exposes registry-declared dtypes/names; samples refuses single."""
+    import asyncio
+
+    from evalflow import jobs as q
+    from evalflow import registry
+    from evalflow.core import save
+
+    async def run():
+        async with httpx.AsyncClient(
+            transport=httpx.ASGITransport(app=app), base_url="http://localhost"
+        ) as c:
+            cat = (await c.get("/api/v1/catalog")).json()
+            assert cat["dtypes"] == {
+                m: list(registry.SPECS[m]["dtypes"]) for m in registry.models
+            }
+            assert cat["names"] == {
+                m: registry.SPECS[m]["name"] for m in registry.models
+            }
+            jid = "f" * 32
+            job = dict(
+                id=jid,
+                request="k",
+                status="complete",
+                created=0,
+                attempt=1,
+                history=[],
+                done=10,
+                total=10,
+                runs=[["410m", "step143000", "arc_easy"]],
+                mode="experiment",
+            )
+            with q.db() as conn:
+                q.put(conn, job)
+            folder = q.root / jid
+            folder.mkdir(parents=True)
+            save(
+                folder / "report.json",
+                [dict(single=True, l=0, r=0, model="410m", task="arc_easy",
+                      a="step143000", b="step143000", n=10, correct=5,
+                      acc=0.5, acc_norm=0.5, flips=10, label="单模型摘要")],
+            )
+            token = cat["token"]
+            headers = {"x-token": token}
+            rep = await c.get(f"/api/v1/jobs/{jid}/report", headers=headers)
+            assert rep.is_success and rep.json()[0]["single"] is True
+            bad = await c.get(f"/api/v1/jobs/{jid}/samples", headers=headers)
+            assert bad.status_code == 400
+
+    asyncio.run(run())
+
+
 def test_reversed_pair():
     def row(i):
         return dict(
@@ -175,8 +227,11 @@ def test_single_run_summary(monkeypatch):
         for i in range(10)
     ]
     plan = dict(model="410m", step="step143000", task="arc_easy")
+    from evalflow.core import digest
+
     monkeypatch.setattr(results, "collect", lambda folder: (plan, rows))
     monkeypatch.setattr(results, "location", lambda j: Path("."))
+    monkeypatch.setattr(results, "load", lambda path: {"plan": digest(plan)})
     job = dict(runs=[["410m", "step143000", "arc_easy"]], mode="experiment")
     reports = results.summarize(job)
     assert len(reports) == 1

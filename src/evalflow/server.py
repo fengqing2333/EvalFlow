@@ -96,6 +96,7 @@ def catalog():
         token=token,
         models={m: list(stages) for m, stages in models.items()},
         dtypes={m: list(SPECS[m]["dtypes"]) for m in models},
+        names={m: SPECS[m]["name"] for m in models},
         tasks=tasks,
         missing=[m + "/" + s for m in models for s in models[m] if not ready(m, s)],
     )
