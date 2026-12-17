@@ -52,8 +52,15 @@ files = [
     "config.json",
     "tokenizer.json",
     "tokenizer_config.json",
-    "special_tokens_map.json",
 ]
+# Present in some upstream repos (e.g. Qwen3) and absent in others; when
+# present it is fingerprinted, when absent its absence is legitimate.
+optional_files = ["special_tokens_map.json"]
+
+
+def meta_files(path):
+    """Model metadata files to fingerprint: required, plus optional ones present."""
+    return [*files, *(f for f in optional_files if (path / f).is_file())]
 
 
 def _field(spec, field, where):
@@ -330,7 +337,7 @@ def freeze(m, s, t, pilot, indices=None, source=None):
         pilot=pilot,
         revision=models[m][s],
         weights=w,
-        files={f: checksum(path / f) for f in files},
+        files={f: checksum(path / f) for f in meta_files(path)},
         template=template,
         samples=rows,
         manifest=digest(rows),

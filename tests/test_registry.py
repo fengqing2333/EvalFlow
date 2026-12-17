@@ -16,8 +16,8 @@ FILES = [
     "config.json",
     "tokenizer.json",
     "tokenizer_config.json",
-    "special_tokens_map.json",
 ]
+OPTIONAL_FILES = ["special_tokens_map.json"]
 
 
 def base_yml():
@@ -29,12 +29,15 @@ def extra_yml():
 
 
 def test_registered_models_match_frozen_protocol():
-    assert set(registry.models) == {"410m", "2.8b", "smol"}
+    assert set(registry.models) == {"410m", "2.8b", "smol", "qwen3-1.7b"}
     assert registry.models["410m"] == dict(
         sorted(base_yml()["revisions"].items(), key=lambda x: int(x[0][4:]))
     )
     assert registry.models["2.8b"] == registry.core.LARGE
     assert registry.models["smol"] == extra_yml()["revisions"]
+    assert registry.models["qwen3-1.7b"] == {
+        "step0": "70d244cc86ccca08cf5af4e1e306ecf908b1ad5e"
+    }
 
 
 def test_stage_order_is_declared_order():
@@ -51,9 +54,11 @@ def test_specs_declare_capabilities():
     assert registry.SPECS["410m"]["arch"] == "gpt_neox"
     assert registry.SPECS["2.8b"]["arch"] == "gpt_neox"
     assert registry.SPECS["smol"]["arch"] == "llama"
+    assert registry.SPECS["qwen3-1.7b"]["arch"] == "qwen3"
     assert registry.SPECS["410m"]["dtypes"] == ["float16", "float32"]
     assert registry.SPECS["2.8b"]["dtypes"] == ["float16"]
     assert registry.SPECS["smol"]["dtypes"] == ["float16"]
+    assert registry.SPECS["qwen3-1.7b"]["dtypes"] == ["float16"]
     assert registry.size_check("smol") == ("model.safetensors", 3422777952)
     assert registry.size_check("410m") is None
     assert registry.size_check("2.8b") is None
@@ -106,7 +111,7 @@ def seed_cache(cache, specs):
             )
         path, w = registry.resources(m, s)
         path.mkdir(parents=True, exist_ok=True)
-        for f in [*FILES, *w]:
+        for f in [*FILES, *OPTIONAL_FILES, *w]:
             (path / f).write_bytes(b"x")
 
 
@@ -268,6 +273,29 @@ def test_new_registration_requires_no_source_change(tmp_path):
     specs = registry.load_specs(tmp_path)
     assert set(specs) == {"410m", "2.8b", "smol", "demo"}
     assert specs["demo"]["steps"]["step0"]["revision"] == "a" * 40
+
+
+def test_meta_files_treat_special_tokens_map_as_optional(cache):
+    """Qwen3-style repos ship without special_tokens_map.json; that must pass."""
+    path, w = registry.resources("410m", "step143000")
+    path.mkdir(parents=True, exist_ok=True)
+    for f in [*FILES, *w]:
+        (path / f).write_bytes(b"x")
+    assert registry.meta_files(path) == [*FILES]
+    (path / "special_tokens_map.json").write_bytes(b"{}")
+    assert registry.meta_files(path) == [*FILES, "special_tokens_map.json"]
+
+
+def test_design_accepts_single_stage(tmp_path, monkeypatch):
+    """A final-release model with one stage must be designable for experiments."""
+    spec = valid_spec("demo")
+    monkeypatch.setattr(registry, "SPECS", {"demo": spec})
+    monkeypatch.setattr(registry, "models", {"demo": {"step0": "a" * 40}})
+    plan = exp.design("demo", "arc_easy", ["step0"], 22)
+    assert plan["runs"] == [["demo", "step0", "arc_easy"]]
+    assert plan["total"] == 22
+    with pytest.raises(ValueError):
+        exp.design("demo", "arc_easy", ["step0", "step1"], 22)
 
 
 def test_design_precision_follows_registry():

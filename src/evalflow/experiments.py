@@ -154,7 +154,7 @@ def design(model, task, stages, size, seed=42, shard=50, dtype="float16", indice
     check(model in registry.models, "Invalid model")
     order = list(registry.models[model])
     check(
-        2 <= len(stages) <= 3 and [s for s in order if s in stages] == stages,
+        1 <= len(stages) <= 3 and [s for s in order if s in stages] == stages,
         "Invalid stage order",
     )
     n = registry.tasks[task] if task in registry.tasks else dataset(task)["size"]

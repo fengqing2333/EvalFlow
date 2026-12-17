@@ -83,10 +83,16 @@ def summarize(j):
         check(j["runs"] == spec(None, None, None, None, True), "Missing family")
     result = []
     triples = full or len(j["runs"]) == 3
-    for i in range(0, len(j["runs"]), 3 if triples else 2):
-        for l, r in (
-            [(i, i + 2), (i, i + 1), (i + 1, i + 2)] if triples else [(i, i + 1)]
-        ):
+    if triples:
+        groups = [[(i, i + 2), (i, i + 1), (i + 1, i + 2)] for i in range(0, len(j["runs"]), 3)]
+    elif len(j["runs"]) == 2:
+        groups = [[(0, 1)]]
+    elif len(j["runs"]) == 1:
+        groups = [[]]
+    else:
+        check(False, "Unsupported run count")
+    for group in groups:
+        for l, r in group:
             m, a, t = j["runs"][l]
             stats = describe(*pair(j, l, r))[0]
             stats.update(

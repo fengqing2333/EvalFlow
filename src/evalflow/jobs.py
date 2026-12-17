@@ -92,7 +92,12 @@ def listing():
 
 def spec(m, t, a, b, formal=False):
     if formal:
-        return [[m, s, t] for m in models for t in tasks for s in models[m]]
+        # The full matrix is the three-stage training-trajectory protocol
+        # (early/mid/late pairing in results.summarize). Single-stage
+        # registrations such as final-release models do not belong to it;
+        # they run through the v3 experiment route instead.
+        staged = [m for m in models if len(models[m]) == 3]
+        return [[m, s, t] for m in staged for t in tasks for s in models[m]]
     check(
         m in models
         and t in tasks
