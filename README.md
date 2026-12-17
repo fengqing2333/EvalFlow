@@ -6,7 +6,7 @@
 
 **简体中文** | [English](README.en.md)
 
-[![Version](https://img.shields.io/badge/version-v4.4.0-2563eb.svg)](https://github.com/fengqing2333/EvalFlow/tree/v4.4.0)
+[![Version](https://img.shields.io/badge/version-v4.5.0-2563eb.svg)](https://github.com/fengqing2333/EvalFlow/tree/v4.5.0)
 [![License: MIT](https://img.shields.io/badge/License-MIT-16a34a.svg)](LICENSE)
 [![Python 3.11](https://img.shields.io/badge/python-3.11-3776ab.svg)](pyproject.toml)
 [![CPU checks](https://github.com/fengqing2333/EvalFlow/actions/workflows/tests.yml/badge.svg?branch=main)](https://github.com/fengqing2333/EvalFlow/actions/workflows/tests.yml)

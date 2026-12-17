@@ -158,6 +158,38 @@ def test_family(monkeypatch):
         results.summarize(dict(job, runs=runs[:-1]))
 
 
+def test_single_run_summary(monkeypatch):
+    """A one-condition experiment reports an accuracy summary, not nothing."""
+    from pathlib import Path
+
+    from evalflow import results
+
+    rows = [
+        dict(
+            correct=i % 2,
+            acc=i % 2,
+            acc_norm=1 - i % 2,
+            prediction=i % 2,
+            norm_prediction=1 - i % 2,
+        )
+        for i in range(10)
+    ]
+    plan = dict(model="410m", step="step143000", task="arc_easy")
+    monkeypatch.setattr(results, "collect", lambda folder: (plan, rows))
+    monkeypatch.setattr(results, "location", lambda j: Path("."))
+    job = dict(runs=[["410m", "step143000", "arc_easy"]], mode="experiment")
+    reports = results.summarize(job)
+    assert len(reports) == 1
+    r = reports[0]
+    assert r["single"] is True and r["label"] == "单模型摘要"
+    assert r["n"] == 10 and r["correct"] == 5
+    assert r["acc"] == 0.5 and r["acc_norm"] == 0.5 and r["flips"] == 10
+    # Run identity is enforced.
+    bad = dict(runs=[["smol", "step-125000", "arc_easy"]], mode="experiment")
+    with pytest.raises(ValueError):
+        results.summarize(bad)
+
+
 def test_public():
     from export_v2 import public
 

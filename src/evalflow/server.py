@@ -95,6 +95,7 @@ def catalog():
     return dict(
         token=token,
         models={m: list(stages) for m, stages in models.items()},
+        dtypes={m: list(SPECS[m]["dtypes"]) for m in models},
         tasks=tasks,
         missing=[m + "/" + s for m in models for s in models[m] if not ready(m, s)],
     )
@@ -265,6 +266,8 @@ def samples(id: str, index: int = 0, group: str = "", tag: str = "", page: int =
     if not 0 <= index < len(reports):
         raise ValueError("Invalid comparison")
     d = reports[index]
+    if d.get("single"):
+        raise ValueError("Single-model summary has no per-item pairing")
     x, y = pair(job(id), d["l"], d["r"])
     _, g, t = describe(x, y)
     rows = [

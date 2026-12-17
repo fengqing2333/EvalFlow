@@ -81,14 +81,37 @@ def summarize(j):
     full = j["mode"] == "formal"
     if full:
         check(j["runs"] == spec(None, None, None, None, True), "Missing family")
+    if len(j["runs"]) == 1:
+        # Single-condition experiment (e.g. a final-release model): there is
+        # no pair to compare, so report one accuracy summary instead of an
+        # empty comparison list.
+        m, a, t = j["runs"][0]
+        p, rows = collect(location(j) / "0")
+        check(p["model"] == m and p["step"] == a and p["task"] == t, "Run identity")
+        n = len(rows)
+        return [
+            dict(
+                single=True,
+                l=0,
+                r=0,
+                model=m,
+                task=t,
+                a=a,
+                b=a,
+                n=n,
+                correct=sum(r["correct"] for r in rows),
+                acc=sum(r["acc"] for r in rows) / n,
+                acc_norm=sum(r["acc_norm"] for r in rows) / n,
+                flips=sum(r["prediction"] != r["norm_prediction"] for r in rows),
+                label="单模型摘要",
+            )
+        ]
     result = []
     triples = full or len(j["runs"]) == 3
     if triples:
         groups = [[(i, i + 2), (i, i + 1), (i + 1, i + 2)] for i in range(0, len(j["runs"]), 3)]
     elif len(j["runs"]) == 2:
         groups = [[(0, 1)]]
-    elif len(j["runs"]) == 1:
-        groups = [[]]
     else:
         check(False, "Unsupported run count")
     for group in groups:

@@ -181,6 +181,7 @@ const termsEn: Any = {
   下降待观察: "Decline, watch",
   未见整体下降: "No overall decline",
   探索对照: "Exploratory pair",
+  单模型摘要: "Single-model summary",
   题干: "Prompt",
   选项: "Choices",
   分差: "Score gap",

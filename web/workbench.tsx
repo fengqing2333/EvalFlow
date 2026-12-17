@@ -313,7 +313,9 @@ export function Designer({ catalog, sets, post, labels }) {
             onChange={(e) => change({ dtype: e.target.value })}
           >
             <option value="float16">FP16</option>
-            {cfg.model === "410m" && <option value="float32">FP32</option>}
+            {(catalog.dtypes?.[cfg.model] || []).includes("float32") && (
+              <option value="float32">FP32</option>
+            )}
           </select>
         </label>
         {["size", "seed", "shard"].map((k, i) => (
@@ -330,7 +332,9 @@ export function Designer({ catalog, sets, post, labels }) {
         ))}
       </div>
       <p>
-        {t("选择至少两个阶段　", "Select at least two stages　")}
+        {stages.length > 1
+          ? t("选择至少两个阶段　", "Select at least two stages　")
+          : t("单阶段模型：勾选阶段即可发起评估　", "Single-stage model: select the stage to run　")}
         {stages.map((s) => (
           <label key={s} className="chip">
             <input
@@ -355,7 +359,7 @@ export function Designer({ catalog, sets, post, labels }) {
         )}
       </p>
       <Button
-        disabled={cfg.stages.length < 2}
+        disabled={cfg.stages.length < 1}
         onClick={() => {
           let key = crypto.randomUUID();
           post("experiments/preview", { ...cfg, key }, (p) =>

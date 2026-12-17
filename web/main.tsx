@@ -219,7 +219,7 @@ function App() {
             tag,
           }),
       ),
-    enabled: !offline && !!d && view === "对照分析",
+    enabled: !offline && !!d && !d.single && view === "对照分析",
   });
   const cases = offline
     ? data.demo.filter((x) => !group || x.group === group)
@@ -267,7 +267,10 @@ function App() {
           ...cfg,
           [k]: v,
           ...(k === "m"
-            ? { a: cat.data.models[v][0], b: cat.data.models[v][2] }
+            ? {
+                a: cat.data.models[v][0],
+                b: cat.data.models[v][2] ?? cat.data.models[v][0],
+              }
             : {}),
         });
       },
@@ -528,15 +531,26 @@ function App() {
               {rows.map((r, i) => (
                 <section key={i}>
                   <h2>
-                    {labels[r.model]} · {shortTask(r.task, labels)} / {r.a} →{" "}
-                    {r.b}
+                    {labels[r.model]} · {shortTask(r.task, labels)}
+                    {r.single ? ` · ${r.a}` : ` / ${r.a} → ${r.b}`}
                   </h2>
                   <p>
                     {r.n} {t("题 · ", " items · ")}
-                    {pp(r.delta)} · {t("对变错", "R→W")} {r.B} ·{" "}
-                    {t("错变对", "W→R")} {r.C} · {term(r.label)}
+                    {r.single ? (
+                      <>
+                        {t("准确率", "acc")} {fmt(r.acc)}% ·{" "}
+                        {t("长度归一化", "length-normalized")} {fmt(r.acc_norm)}%{" "}
+                        · {t("归一化翻转", "norm flips")} {r.flips}
+                      </>
+                    ) : (
+                      <>
+                        {pp(r.delta)} · {t("对变错", "R→W")} {r.B} ·{" "}
+                        {t("错变对", "W→R")} {r.C}
+                      </>
+                    )}{" "}
+                    · {term(r.label)}
                   </p>
-                  <Chart d={r} />
+                  {!r.single && <Chart d={r} />}
                   <Button onClick={() => choose(i)}>
                     {t("查看证据", "View evidence")}
                   </Button>
@@ -582,8 +596,19 @@ function App() {
               <div className="line">
                 {form("m", Object.keys(cat.data.models))}
                 {form("t", Object.keys(cat.data.tasks))}
-                {form("a", cat.data.models[cfg.m])} →{" "}
-                {form("b", cat.data.models[cfg.m])}
+                {(cat.data.models[cfg.m] || []).length > 1 ? (
+                  <>
+                    {form("a", cat.data.models[cfg.m])} →{" "}
+                    {form("b", cat.data.models[cfg.m])}
+                  </>
+                ) : (
+                  <span>
+                    {t(
+                      "单阶段模型 · 请用上方自定义实验",
+                      "Single-stage model · use the custom experiment above",
+                    )}
+                  </span>
+                )}
               </div>
             )}
             <p>
@@ -593,6 +618,9 @@ function App() {
               )}
             </p>
             <Button
+              disabled={
+                !cfg.formal && (cat.data.models[cfg.m] || []).length < 2
+              }
               onClick={() => {
                 const key = crypto.randomUUID();
                 post("jobs/preview", { ...cfg, key }, (p) =>
@@ -773,12 +801,24 @@ function App() {
                     <small>
                       {labels[r.model]}　/　{shortTask(r.task, labels)}
                     </small>
-                    <h1 className={r.delta < 0 ? "neg" : ""}>{pp(r.delta)}</h1>
+                    <h1 className={!r.single && r.delta < 0 ? "neg" : ""}>
+                      {r.single ? fmt(r.acc) + "%" : pp(r.delta)}
+                    </h1>
                     <b>{term(r.label)}</b>
-                    <Chart d={r} />
+                    {!r.single && <Chart d={r} />}
                     <p>
-                      {r.n} {t("题　·　对变错", " items　·　R→W")} {r.B}
-                      　·　{t("错变对", "W→R")} {r.C}　↗
+                      {r.single ? (
+                        <>
+                          {r.n} {t("题　·　归一化", " items　·　norm")}{" "}
+                          {fmt(r.acc_norm)}%　·　{t("翻转", "flips")} {r.flips}
+                          　↗
+                        </>
+                      ) : (
+                        <>
+                          {r.n} {t("题　·　对变错", " items　·　R→W")} {r.B}
+                          　·　{t("错变对", "W→R")} {r.C}　↗
+                        </>
+                      )}
                     </p>
                   </section>
                 ) : null,
@@ -787,6 +827,28 @@ function App() {
           </>
         )}
         {view === "对照分析" && d && (
+          d.single ? (
+            <section>
+              <h2>
+                {labels[d.model]} · {shortTask(d.task, labels)} · {d.a}
+              </h2>
+              <p>
+                {d.n} {t("题 · ", " items · ")}
+                {t("准确率", "acc")} {fmt(d.acc)}% ·{" "}
+                {t("长度归一化", "length-normalized")} {fmt(d.acc_norm)}% ·{" "}
+                {t("归一化翻转", "norm flips")} {d.flips}
+              </p>
+              <p>
+                {term(d.label)}
+                {t("；单条件实验无对照。", "; single-condition run, no comparison. ")}
+                {!offline && (
+                  <a href={"/api/v1/jobs/" + id + "/evidence"} download>
+                    {t("下载逐题证据（JSON）", "Download per-item evidence (JSON)")}
+                  </a>
+                )}
+              </p>
+            </section>
+          ) : (
           <>
             {select(
               idx,
@@ -963,6 +1025,7 @@ function App() {
               </>
             )}
           </>
+          )
         )}
       </main>
     </>
