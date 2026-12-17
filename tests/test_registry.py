@@ -29,7 +29,9 @@ def extra_yml():
 
 
 def test_registered_models_match_frozen_protocol():
-    assert set(registry.models) == {"410m", "2.8b", "smol", "qwen3-1.7b"}
+    assert set(registry.models) == {
+        "410m", "2.8b", "smol", "qwen3-1.7b", "qwen3-4b",
+    }
     assert registry.models["410m"] == dict(
         sorted(base_yml()["revisions"].items(), key=lambda x: int(x[0][4:]))
     )
