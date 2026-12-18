@@ -85,6 +85,7 @@ def verify(archive):
     old = q.lookup(archive)
     check(old["mode"] == "formal", "Historical matrix")
     check(old["total"] == contracts.matrix_total(), "Historical matrix size")
+    contracts.check_matrix_runs(old["runs"])
     historical, _ = audit(old)
     save(q.out / "historical.json", historical)
     if "--historical" in sys.argv:

@@ -585,6 +585,26 @@ def test_summarize_rejects_plan_summary_drift(world):
         results.summarize(q.lookup(world.matrix))
 
 
+def test_verify_rejects_duplicate_matrix_block_at_same_total(world):
+    """Replace the 2.8B ARC block with an internally valid 410M ARC block."""
+    from shutil import copytree
+
+    job = q.lookup(world.matrix)
+    folder = world.root / world.matrix
+    report = json.loads((folder / "report.json").read_bytes())
+    for i in range(3):
+        job["runs"][i + 9] = job["runs"][i]
+        copytree(folder / str(i), folder / str(i + 9), dirs_exist_ok=True)
+        report[i + 9] = dict(report[i], l=report[i]["l"] + 9, r=report[i]["r"] + 9)
+    save(folder / "report.json", report)
+    with q.db() as conn:
+        q.put(conn, job)
+
+    with pytest.raises(ValueError, match="duplicated"):
+        audit_v3.verify(world.matrix)
+    assert not (world.out / "historical.json").exists()
+
+
 def test_verify_rejects_duplicate_geo_family(world):
     rewrite_geo(world, [world.geo[0], world.geo[0], world.geo[2]])
     with pytest.raises(ValueError, match="Duplicate"):
