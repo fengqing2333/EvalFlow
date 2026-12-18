@@ -1,9 +1,10 @@
 """Local serial acceptance. Run alongside evalflow worker."""
 
+from evalflow import contracts
 from evalflow.cli import offline
 from evalflow.jobs import listing, submit, spec
-from evalflow.registry import tasks, models, dataset, out, root, freeze
-from evalflow.core import digest, check, save, load
+from evalflow.registry import models, dataset, out, freeze
+from evalflow.core import digest, check, save
 import time
 
 offline(False)
@@ -18,7 +19,13 @@ def wait(j):
         time.sleep(5)
 
 
-if __name__ == "__main__":
+def main():
+    # The full matrix is the frozen v2 study: three families with three
+    # stages each on three tasks. Precheck, protocol record, pilots and
+    # the formal plan all read this one condition list, so a missing or
+    # drifted contract condition fails here, before anything is queued,
+    # and registrations outside the contract never join the run.
+    contracts.validate()
     protocol = dict(
         version=2,
         seed=42,
@@ -29,7 +36,7 @@ if __name__ == "__main__":
         alpha=0.05,
     )
     manifest = []
-    for t in tasks:
+    for t in contracts.MATRIX_TASKS:
         pilot = dataset(t, True)[1]
         formal = dataset(t, False)[1]
         check(
@@ -38,17 +45,17 @@ if __name__ == "__main__":
             ),
             "Overlap",
         )
-        for m, steps in models.items():
-            a, b, c = list(steps)
-            p, _ = freeze(m, a, t, False)
+        for m in contracts.MATRIX_STAGES:
+            first = contracts.stages(m)[0]
+            p, _ = freeze(m, first, t, False)
             manifest.append([m, t, p["manifest"], p["protocol"]])
     protocol["inputs"] = manifest
-    protocol["models"] = models
+    protocol["models"] = {m: dict(models[m]) for m in contracts.MATRIX_STAGES}
     key = digest(protocol)
     save(out / (key + ".json"), protocol)
-    for m, steps in models.items():
-        a, b, c = list(steps)
-        for t in tasks:
+    for m in contracts.MATRIX_STAGES:
+        a, b, c = contracts.stages(m)
+        for t in contracts.MATRIX_TASKS:
             j = wait(submit(key + m + t, spec(m, t, a, c)))
             print("pilot", m, t, j["id"], flush=True)
         wait(submit(key + m + "middle", spec(m, "arc_easy", a, b)))
@@ -56,3 +63,7 @@ if __name__ == "__main__":
     print("formal", j["id"], flush=True)
     wait(j)
     print("validated", j["id"])
+
+
+if __name__ == "__main__":
+    main()

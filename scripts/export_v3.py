@@ -10,12 +10,15 @@ from shutil import copyfile
 from audit_v3 import verify
 from export_v2 import demo, fixture, public
 
+from evalflow import contracts
 from evalflow import jobs as q
 from evalflow.core import check, checksum, encode, load, save
 from evalflow.diagnosis import control_summary, overview, traces
 from evalflow.results import summarize
 
-GEO = {"地理基础", "空间关系", "GIS 基础", "遥感基础"}
+# Category names of the frozen GeoBench item set (contracts is the single
+# source; the auditor and the generator check the same study).
+GEO = set(contracts.GEO_CATEGORY_NAMES)
 
 
 def summary(j, k):
@@ -53,7 +56,7 @@ def payload(id):
     matrix = q.lookup(id)
     original = load(q.folder(matrix) / "report.json")
     check(original == summarize(matrix), "Statistics changed")
-    research = [summary(matrix, k) for k in range(0, 27, 3)]
+    research = [summary(matrix, k) for k in range(0, len(matrix["runs"]), 3)]
     for jid in load(q.out / "geo.json"):
         research.append(summary(q.lookup(jid), 0))
     stats = control_summary(q.lookup(load(q.out / "precision.json")[1]))

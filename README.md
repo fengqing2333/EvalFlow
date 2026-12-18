@@ -2,11 +2,11 @@
 
 # EvalFlow
 
-**本地大语言模型评测工作台：比较同一模型在不同训练阶段的表现**
+**面向大语言模型训练检查点的单卡评测系统，支持逐题对照与抽样风险分析**
 
 **简体中文** | [English](README.en.md)
 
-[![Version](https://img.shields.io/badge/version-v4.5.1-2563eb.svg)](https://github.com/fengqing2333/EvalFlow/tree/v4.5.1)
+[![Version](https://img.shields.io/badge/version-v4.5.2-2563eb.svg)](https://github.com/fengqing2333/EvalFlow/tree/v4.5.2)
 [![License: MIT](https://img.shields.io/badge/License-MIT-16a34a.svg)](LICENSE)
 [![Python 3.11](https://img.shields.io/badge/python-3.11-3776ab.svg)](pyproject.toml)
 [![CPU checks](https://github.com/fengqing2333/EvalFlow/actions/workflows/tests.yml/badge.svg?branch=main)](https://github.com/fengqing2333/EvalFlow/actions/workflows/tests.yml)
@@ -15,24 +15,29 @@
 
 ---
 
-## 项目简介
+EvalFlow 在固定题目、选项顺序和评分规则的条件下运行多选题评测，保存每个候选答案的对数似然。研究者可以逐题比较不同训练阶段的预测，也可以计算抽取部分题目时，两个检查点的排名与全量结果相反的概率。
 
-**EvalFlow 是一个本地大语言模型评测工作台，用于比较同一模型在不同训练阶段的表现。** 你可以在单张显卡上运行多个检查点，跟踪各项任务的准确率，再逐题查看模型的答案和选项得分。
+[用 CPU 复算抽样风险](#用-cpu-复算公开结果) · [启动工作台](#启动本地工作台) · [系统架构](docs/architecture.md) · [评测协议](docs/workbench.md#完整文本实验)
 
-以 OpenBookQA 的 500 道题为例，Pythia-410M 在训练到 1 万步和 14.3 万步时都答对了 90 道，准确率同为 18%。逐题对照发现，**两次都答对的只有 65 道**。后期模型新答对了 25 道题，也答错了 25 道原本能答对的题。
+## 两次准确率都是 18%，哪些题的答案变了？
+
+Pythia-410M 在 OpenBookQA 的 500 道题上，训练到 1 万步和 14.3 万步时都答对了 **90 道**。其中，两次都答对的只有 65 道。
+
+| 早期 → 末期 | 末期答对 | 末期答错 |
+|---|---:|---:|
+| 早期答对 | 65 | 25 |
+| 早期答错 | 25 | 385 |
+
+25 道题从错变对，另有 25 道从对变错。总分没变，**10% 的题目发生了正误翻转**。这组结果采用零样本、FP16、batch 1，按候选续写的总对数似然评分。仅凭正误变化无法判断模型是否获得或遗忘了知识。
+
+## 一次评测如何运行
+
+1. **固定输入。** 指定模型版本并校验权重，冻结题目 ID、选项、标签和提示模板。
+2. **为每个候选评分。** EvalFlow 按 [lm-evaluation-harness](https://github.com/EleutherAI/lm-evaluation-harness) 的任务定义构造请求，由其 HF 后端计算续写对数似然，再从得分独立复核预测。原始准确率取总分最高项，`acc_norm` 先除以候选文本的字符数，不计额外拼接的分隔空格。并列取第一项。
+3. **单卡执行与恢复。** 后台进程串行处理队列。任务恢复时，先核对实验计划，再逐片验证校验值和预测内容，复用通过检查的分片。
+4. **检查结果。** 单个检查点给出得分摘要，两个检查点支持逐题配对，三个检查点还能查看正误轨迹。例如 `101` 表示早期答对、中期答错、末期重新答对。中英文工作台支持筛选题目和查看候选得分。
 
 ![EvalFlow 实验总览。第一行右侧的 OpenBookQA 对照中，两次准确率均为 18%，对变错和错变对各 25 题。](docs/images/workbench.png)
-
----
-
-## 主要功能
-
-- **组织评测**　选择同一模型的两个或三个训练检查点，固定题目、选项顺序和评分规则。内置 ARC-Easy、HellaSwag 和 OpenBookQA，也可以导入自己的 JSONL 单选题。
-- **管理任务**　在单张显卡上排队执行评测，查看进度，停止或恢复任务。恢复时逐片校验已有结果，跳过已验证的分片。
-- **追踪答案变化**　从任务总分进入单题，按正误轨迹筛选。例如，`101` 表示早期答对、中期答错、末期重新答对。收藏的题目可以按原条件复跑。
-- **分析抽样风险**　用独立的 Python 脚本计算只抽部分题目时，两个检查点的排名与完整题集相反的概率。
-- **登记新模型**　模型注册表由 `configs/models/*.yaml` 加载：每个文件声明检查点 commit、权重 SHA-256、架构和精度支持，加载时校验格式与分词器引用。加入新模型只需新增一份登记文件，不改源码。
-- **中英双语界面**　工作台默认中文，可通过右上角 🌐 按钮切换为英文，选择会保存在浏览器中。
 
 ---
 
@@ -44,24 +49,6 @@
 git clone https://github.com/fengqing2333/EvalFlow.git
 cd EvalFlow
 ```
-
-### 启动本地工作台
-
-完整工作台目前**仅支持 Windows x64**：`pyproject.toml` 将 uv 环境限定为 `win32 / AMD64`，Linux 和 macOS 暂不支持；[用 CPU 复算公开结果](#用-cpu-复算公开结果)的路径则不限平台。此外还需要 Python 3.11、[uv](https://docs.astral.sh/uv/)、[Node.js 24](https://nodejs.org/) 和支持 CUDA 的 NVIDIA 显卡。首次运行需联网下载依赖、Pythia-410M 权重和 ARC-Easy 题集。
-
-在仓库根目录打开 PowerShell，运行以下命令。
-
-```powershell
-uv sync --locked --python 3.11 --extra web
-npm ci --prefix web
-npm run build --prefix web
-.venv/Scripts/python scripts/fetch.py
-.venv/Scripts/evalflow serve
-```
-
-打开 [本地工作台](http://127.0.0.1:8787/)，进入 **新建评测 → 两阶段试跑**，选择 Pythia-410M 和 ARC-Easy。用 `step10000` 和 `step143000` 各评测 10 题，完成后在 **对照分析** 中查看 20 条预测。
-
-自定义题集、完整实验配置和导出说明见[工作台指南](docs/workbench.md)。本机证据文件包含题目和逐题得分，对外分享请使用公开汇总。
 
 ### 用 CPU 复算公开结果
 
@@ -84,6 +71,26 @@ python scripts/analyze_sampling.py
 
 ---
 
+### 启动本地工作台
+
+完整工作台目前**仅支持 Windows x64**：`pyproject.toml` 将 uv 环境限定为 `win32 / AMD64`，Linux 和 macOS 暂不支持；[用 CPU 复算公开结果](#用-cpu-复算公开结果)的路径则不限平台。此外还需要 Python 3.11、[uv](https://docs.astral.sh/uv/)、[Node.js 24](https://nodejs.org/) 和支持 CUDA 的 NVIDIA 显卡。首次运行需联网下载依赖、Pythia-410M 权重和 ARC-Easy 题集。
+
+在仓库根目录打开 PowerShell，运行以下命令。
+
+```powershell
+uv sync --locked --python 3.11 --extra web
+npm ci --prefix web
+npm run build --prefix web
+.venv/Scripts/python scripts/fetch.py
+.venv/Scripts/evalflow serve
+```
+
+打开 [本地工作台](http://127.0.0.1:8787/)，进入 **新建评测 → 两阶段试跑**，选择 Pythia-410M 和 ARC-Easy。用 `step10000` 和 `step143000` 各评测 10 题，完成后在 **对照分析** 中查看 20 条预测。
+
+自定义题集、完整实验配置和导出说明见[工作台指南](docs/workbench.md)。本机证据文件包含题目和逐题得分，对外分享请使用公开汇总。
+
+---
+
 ## 实验覆盖范围
 
 | 模型 | 训练步数 |
@@ -101,6 +108,14 @@ python scripts/analyze_sampling.py --all --format csv
 
 ---
 
+## 实验边界与扩展
+
+上表对应历史三模型实验：27 个评测条件已在代码中固化为版本化清单，命令行入口、工作台接口、重新汇总与审计共用同一份，后加入的注册模型不会改变它。注册表还收录了单阶段的 Qwen3-1.7B 和 Qwen3-4B，其预测单独统计，不计入上述 34,794 条。[跨家族比较](scripts/families.py)与[族内规模分析](scripts/scale.py)需要本机运行记录。
+
+公开计数可以复算抽样概率。还原逐题预测需要原始运行记录或重新推理。接入兼容模型时，需准备本机资源，并在[模型注册表](configs/models)声明版本、权重摘要、架构、精度和分词器。工作台也支持[导入自定义 JSONL 单选题](docs/workbench.md#自定义题集与实验)。
+
+---
+
 ## 开发与验证
 
 安装工作台依赖后，在仓库根目录运行测试。
@@ -115,7 +130,7 @@ python scripts/analyze_sampling.py --all --format csv
 | 检查点对照 | [results.py](src/evalflow/results.py) · [diagnosis.py](src/evalflow/diagnosis.py) | [轨迹与精度实验](docs/validation-v3.md) |
 | 抽样风险 | [sampling.py](src/evalflow/sampling.py) · [analyze_sampling.py](scripts/analyze_sampling.py) | [复现记录](docs/validation-v4.md) · [数据与命令行测试](tests/test_sampling_data.py) |
 
-EvalFlow 使用 [EleutherAI 的 lm-evaluation-harness](https://github.com/EleutherAI/lm-evaluation-harness) 构造评测请求并计算指标。题集冻结、分片恢复、配对校验、变化轨迹和抽样风险计算由本仓库实现。
+EvalFlow 使用 [EleutherAI 的 lm-evaluation-harness](https://github.com/EleutherAI/lm-evaluation-harness) 构造评测请求并计算底层候选得分；题集与协议冻结、分片恢复、逐题独立复核、配对与轨迹统计、抽样风险计算由本仓库实现。
 
 ---
 

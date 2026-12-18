@@ -5,6 +5,7 @@ import math
 import sys
 from collections import Counter
 
+from evalflow import contracts
 from evalflow import jobs as q
 from evalflow.core import check, load, save
 from evalflow.diagnosis import control_summary, overview, traces
@@ -82,7 +83,8 @@ def audit(job):
 
 def verify(archive):
     old = q.lookup(archive)
-    check(old["mode"] == "formal" and old["total"] == 34794, "Historical matrix")
+    check(old["mode"] == "formal", "Historical matrix")
+    check(old["total"] == contracts.matrix_total(), "Historical matrix size")
     historical, _ = audit(old)
     save(q.out / "historical.json", historical)
     if "--historical" in sys.argv:
@@ -110,18 +112,37 @@ def verify(archive):
             "Delta",
         )
         print(stat["step"], {k: v for k, v in stat.items() if k != "details"})
+    # GeoBench: the same frozen contract the generator used — one job per
+    # historical family, three stages each, one shared item-set version.
+    # Duplicates, missing or foreign families, wrong stages and mixed
+    # item sets are rejected; the pilot stays out of the formal statistics.
     geo = list(map(q.lookup, load(q.out / "geo.json")))
-    check(
-        len(geo) == 3 and {j["runs"][0][0] for j in geo} == set(q.models),
-        "Model coverage",
-    )
-    check(len({j["runs"][0][2] for j in geo}) == 1, "Dataset version")
+    check(len(geo) == len(contracts.GEO_MODELS), "Model coverage")
+    seen, versions = set(), set()
+    for j in geo:
+        model, version = contracts.check_geo_job(j)
+        check(model not in seen, "Duplicate Geo family")
+        seen.add(model)
+        versions.add(version)
+    check(seen == set(contracts.GEO_MODELS), "Geo family coverage")
+    check(len(versions) == 1, "Dataset version")
     for j in geo:
         summary, _ = audit(j)
         check(
-            j["total"] == 72
-            and sorted(c["n"] for c in summary[0]["categories"]) == [6] * 4,
+            j["total"] == contracts.GEO_FORMAL_SIZE * len(contracts.stages(j["runs"][0][0]))
+            and sorted(c["n"] for c in summary[0]["categories"])
+            == [contracts.GEO_PER_CATEGORY] * len(contracts.GEO_CATEGORY_NAMES),
             "Geo coverage",
+        )
+    pilot_file = q.out / "geo-pilot.json"
+    if pilot_file.is_file():
+        pilots = list(map(q.lookup, load(pilot_file)))
+        check(len(pilots) == 1, "Geo pilot count")
+        model, _ = contracts.check_geo_job(pilots[0])
+        check(model == contracts.GEO_PILOT, "Geo pilot model")
+        check(
+            pilots[0]["total"] == contracts.GEO_PILOT_SIZE * len(contracts.stages(model)),
+            "Geo pilot size",
         )
     print("Verified 3216 new predictions")
 

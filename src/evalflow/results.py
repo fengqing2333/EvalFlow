@@ -2,8 +2,9 @@ import numpy as np
 from statsmodels.stats.multitest import multipletests
 
 from .analysis import paired
+from .contracts import check_matrix_runs
 from .core import check, digest, load
-from .jobs import collect, models, spec
+from .jobs import collect, models
 from .jobs import folder as location
 
 
@@ -80,7 +81,13 @@ def describe(x, y):
 def summarize(j):
     full = j["mode"] == "formal"
     if full:
-        check(j["runs"] == spec(None, None, None, None, True), "Missing family")
+        # Archived runs and the canonical spec may order whole family
+        # blocks differently (the v2 archive starts with 410m, the sorted
+        # registry order starts with 2.8b). Validate the frozen contract
+        # instead of list equality; stored positions are never rewritten,
+        # so indices, directions, primary attribution and report order
+        # keep following the job's own run list.
+        check_matrix_runs(j["runs"])
     if len(j["runs"]) == 1:
         # Single-condition experiment (e.g. a final-release model): there is
         # no pair to compare, so report one accuracy summary instead of an

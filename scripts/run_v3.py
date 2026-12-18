@@ -3,6 +3,7 @@
 import sys
 from pathlib import Path
 
+from evalflow import contracts
 from evalflow import jobs as q
 from evalflow.cli import offline
 from evalflow.core import check, digest, save
@@ -45,20 +46,41 @@ def precision(historical):
 
 
 def geo(path):
+    # The GeoBench study is frozen (contracts): the 8-item pilot runs on
+    # 410m only; the formal 24-item stage covers the three historical
+    # families with their three stages, one job each, on a single shared
+    # item-set version. Later registrations never join the study, and the
+    # auditor (audit_v3.verify) checks the same contract.
+    contracts.validate()
     lines = Path(path).read_text(encoding="utf8").splitlines()
-    for size in [8, 24]:
+    for size in [contracts.GEO_PILOT_SIZE, contracts.GEO_FORMAL_SIZE]:
         text = "\n".join(lines[:size])
         result = validate(text)
         check(result["size"] == size and not result["errors"], str(result["errors"]))
         d = freeze_dataset("GeoBench • " + str(size), text, result["version"])
         ids = []
-        for model in ["410m"] if size == 8 else q.models:
+        families = (
+            (contracts.GEO_PILOT,)
+            if size == contracts.GEO_PILOT_SIZE
+            else contracts.GEO_MODELS
+        )
+        for model in families:
             ids.append(
-                run(design(model, d["version"], list(q.models[model]), size, shard=8))[
-                    "id"
-                ]
+                run(
+                    design(
+                        model,
+                        d["version"],
+                        list(contracts.stages(model)),
+                        size,
+                        shard=contracts.GEO_SHARD,
+                    )
+                )["id"]
             )
-        save(q.out / ("geo-pilot.json" if size == 8 else "geo.json"), ids)
+        save(
+            q.out
+            / ("geo-pilot.json" if size == contracts.GEO_PILOT_SIZE else "geo.json"),
+            ids,
+        )
 
 
 if __name__ == "__main__":

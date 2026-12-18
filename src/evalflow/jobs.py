@@ -5,6 +5,7 @@ from pathlib import Path
 from .supervisor import heartbeat
 from contextlib import contextmanager
 from filelock import FileLock
+from .contracts import matrix_runs
 from .registry import root as legacy, gpu, models, tasks, freeze, model_for
 from .core import load, save, checksum, digest, check, encode
 from .engine import infer, validate_rows
@@ -92,12 +93,13 @@ def listing():
 
 def spec(m, t, a, b, formal=False):
     if formal:
-        # The full matrix is the three-stage training-trajectory protocol
-        # (early/mid/late pairing in results.summarize). Single-stage
-        # registrations such as final-release models do not belong to it;
-        # they run through the v3 experiment route instead.
-        staged = [m for m in models if len(models[m]) == 3]
-        return [[m, s, t] for m in staged for t in tasks for s in models[m]]
+        # The full matrix is the frozen v2 historical study (contracts):
+        # three families with three stages each on three tasks. The
+        # condition list is versioned code, shared with the CLI, the
+        # protocol record and the auditors; registrations outside the
+        # contract — single-stage final-release models included — never
+        # join it, they run through the v3 experiment route instead.
+        return matrix_runs()
     check(
         m in models
         and t in tasks
