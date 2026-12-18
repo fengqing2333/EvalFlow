@@ -2,7 +2,7 @@
 
 # EvalFlow
 
-**Single-GPU evaluation for LLM training checkpoints, with item-level comparisons and sampling risk analysis**
+**LLM Checkpoint Evaluation & Reliability Analysis**
 
 [简体中文](README.md) | **English**
 
@@ -13,71 +13,113 @@
 
 </div>
 
----
+[Recompute risk](#recompute-sampling-risk) · [Study design](#study-design) · [Methods](#scoring-and-statistics) · [Workbench](#single-gpu-workbench) · [Limitations](#reproducibility-and-limitations)
 
-EvalFlow runs multiple-choice evaluations under fixed items, fixed choice order and fixed scoring rules, and records the log-likelihood of every candidate answer. Researchers can compare predictions of different training checkpoints item by item, and compute how often a random subset of items would reverse the ranking observed on the full item set.
+A training team screens checkpoints on 200 questions. **Should it roll back if the new checkpoint scores lower?** EvalFlow compares predictions on matched items and quantifies how often sampling alone would reverse the full-set ranking.
 
-[Recompute sampling risk on CPU](#recompute-the-published-results-on-cpu) · [Launch the workbench](#launch-the-local-workbench) · [Architecture](docs/architecture.md) · [Scoring protocol](docs/workbench.md#完整文本实验)
+## How often do 200 questions pick the wrong checkpoint?
 
-## What can equal accuracy hide?
+Pythia-410M at step 143k outscored both earlier checkpoints on all 2,366 ARC-Easy items combined. Hold those predictions fixed and draw a uniform sample of 200 items without replacement, using the same items for both checkpoints. The exact probabilities differ sharply.
 
-On OpenBookQA, Pythia-410M answered **90 of 500 items correctly (18%)** at both step 10,000 and step 143,000. Only 65 of those correct answers were shared.
+| Steps | Gains / regressions | Full-set accuracy change | Sample tie | Ranking reversal |
+|---|---:|---:|---:|---:|
+| 10k → 143k | 302 / 169 | +5.62 pp | 1.14% | **2.44%** |
+| 50k → 143k | 167 / 127 | +1.69 pp | 6.54% | **20.72%** |
 
-| Step 10,000 → step 143,000 | Correct at 143k | Wrong at 143k |
-|---|---:|---:|
-| Correct at 10k | 65 | 25 |
-| Wrong at 10k | 25 | 385 |
+![ARC-Easy ranking reversal probabilities for two Pythia-410M comparisons. At 500 items the risks are 0.05% and 9.99%. Both reach zero on the full set.](docs/images/sampling-risk.png)
 
-Correctness changed on **50 items (10%)**. The 25 gains and 25 regressions canceled out. These are observed changes under zero-shot, FP16, batch-size-one scoring by total continuation log-likelihood. They do not establish why an answer changed.
+The second comparison has a **smaller mean absolute error** in the estimated accuracy change (1.90 vs. 2.39 percentage points). Yet its full-set lead is just 40 items. About one in five 200-item subsets puts the better checkpoint behind. When the decision depends on the sign of a change, measure the risk of getting that sign wrong.
 
-## How an evaluation runs
+### Recompute sampling risk
 
-1. **Freeze the inputs.** Pin model revisions and verify the weights, then fix the item IDs, choices, labels and prompt template.
-2. **Score every choice.** EvalFlow builds requests against [lm-evaluation-harness](https://github.com/EleutherAI/lm-evaluation-harness) task definitions; its HF backend scores each continuation, and EvalFlow checks the resulting predictions independently from the scores. Raw accuracy uses the highest total log-likelihood. For `acc_norm`, each score is divided by the choice's character count, excluding the added separator. Ties go to the first choice.
-3. **Run and recover.** A local worker serializes jobs on one GPU. On resume, the worker verifies the experiment plan and the checksum and contents of each saved shard before reuse.
-4. **Inspect results.** One checkpoint yields a score summary. Two support paired comparisons. Three also support correctness trajectories such as `101` (correct, wrong, correct). The bilingual workbench lets you inspect candidate scores and filter items.
-
-![EvalFlow overview. In the OpenBookQA comparison on the first row, both checkpoints score 18%, with 25 right-to-wrong and 25 wrong-to-right flips.](docs/images/workbench.png)
-
----
-
-## Quick Start
-
-After cloning the repository, you can [launch the local workbench](#launch-the-local-workbench) to run models, or [recompute the published results on CPU](#recompute-the-published-results-on-cpu).
-
-```bash
-git clone https://github.com/fengqing2333/EvalFlow.git
-cd EvalFlow
-```
-
-### Recompute the Published Results on CPU
-
-Only Python 3.11 is required — no third-party packages, no model downloads, no item sets. The command below recomputes two comparisons from published paired counts.
+Run these commands from the repository root with the Python 3.11 standard library. No GPU, model weights or dataset downloads are required.
 
 ```bash
 python scripts/analyze_sampling.py
+python -I -S scripts/analyze_sampling.py --all --format csv
 ```
 
-Using the historical predictions of Pythia-410M on ARC-Easy, **200 items** are drawn uniformly without replacement from 2,366, and both checkpoints are compared on the same items.
+The first command reproduces the table above. The second converts [27 published sets of paired counts](examples/sampling_counts.json) into [126 rows](docs/sampling-results.csv) for 50, 100, 200, 500 and all items, counting each distinct sample size once. [Derivation and exhaustive checks](docs/sampling-risk.md)
 
-| Training steps | Wrong→right | Right→wrong | Full-set accuracy change | Chance the sample ties | Chance the direction flips |
-|:---|---:|---:|---:|---:|---:|
-| 10k → 143k | 302 | 169 | +5.62 pp | 1.14% | **2.44%** |
-| 50k → 143k | 167 | 127 | +1.69 pp | 6.54% | **20.72%** |
+## When accuracy stays flat, which answers change?
 
-From 50k to 143k steps the model gains 40 net correct answers on the full item set. If you look at only 200 items, roughly one in five subsets would show accuracy going down. These probabilities describe sampling variation over fixed historical predictions only.
+Pythia-410M answered **90 of 500 OpenBookQA items correctly (18%)** at both 10k and 143k steps. Only 65 items were correct at both checkpoints.
 
-[Algorithm](src/evalflow/sampling.py) · [Exhaustive tests](tests/test_sampling.py) · [Full results CSV](docs/sampling-results.csv) · [Method and limitations](docs/sampling-risk.md)
+![Of 500 items, 65 stayed correct, 25 regressed, 25 improved, 63 switched between wrong answers and 322 kept the same wrong answer.](docs/images/answer-changes.png)
 
----
+- **10% changed correctness.** The 25 gains and 25 regressions canceled out.
+- **22.6% changed predictions.** Of the 385 items answered incorrectly twice, 63 switched to a different wrong choice. In total, 113 answers changed.
+- **Precision matters.** The example uses FP16. Repeating all 500 items at three stages in FP32 changed 4 of 1,500 predictions. The final checkpoint went from 90 to 91 correct. [Precision study](docs/validation-v3.md)
 
-### Launch the Local Workbench
+## Study design
 
-The full workbench currently **supports Windows x64 only**: `pyproject.toml` restricts the uv environment to `win32 / AMD64`; Linux and macOS are not supported yet, while the [CPU recompute path](#recompute-the-published-results-on-cpu) has no platform restriction. You will also need Python 3.11, [uv](https://docs.astral.sh/uv/), [Node.js 24](https://nodejs.org/) and a CUDA-capable NVIDIA GPU. The first run downloads dependencies, Pythia-410M weights and the ARC-Easy items over the network.
+One RTX 4070 (12 GB), zero-shot prompts, FP16 and batch size 1. Each three-checkpoint comparison holds items, choice order, labels, templates and scoring rules fixed. Each model–task combination yields one primary early-to-late comparison and two exploratory adjacent comparisons.
 
-Open PowerShell in the repository root and run:
+| Model | Early step | Middle step | Late step |
+|---|---:|---:|---:|
+| Pythia-410M, Pythia-2.8B | 10,000 | 50,000 | 143,000 |
+| SmolLM2-1.7B | 125,000 | 2,500,000 | 5,125,000 |
+
+The study uses 2,366 [ARC-Easy](https://huggingface.co/datasets/allenai/ai2_arc) test items after holding out 10 for pilots, a fixed sample of 1,000 [HellaSwag](https://huggingface.co/datasets/Rowan/hellaswag) validation items and all 500 [OpenBookQA](https://huggingface.co/datasets/allenai/openbookqa) main test items. Nine checkpoints across three tasks yield **27 run conditions, 34,794 predictions and 27 paired comparisons**.
+
+![Raw accuracy across three observed stages for each model and task. Labels on the right give final accuracy in percent.](docs/images/checkpoint-accuracy.png)
+
+The horizontal axis spaces observations equally. Step counts do not imply equal training budgets across models. On ARC-Easy, 49 Pythia-410M items followed `101` (correct, wrong, correct) and 54 followed `010` (wrong, correct, wrong). Comparing endpoints alone misses those 103 intermediate changes. [Trajectory checks](docs/validation-v3.md)
+
+## Scoring and statistics
+
+**Continuation scoring.** Given prompt $x$, prepend a separating space to each choice to form continuation $y$. Sum conditional log-probabilities over its $T$ tokens, scoring only continuation positions.
+
+$$
+S(y\mid x)=\sum_{t=1}^{T}\log P(y_t\mid x,y_{<t})
+$$
+
+`acc` selects the highest total. For `acc_norm`, divide each total by the character count of the original choice, excluding the added space. Both rules select the first choice in a tie. [Score verification](src/evalflow/engine.py)
+
+**Paired comparisons.** Among $N$ items, $B$ regress and $C$ improve. Switching between two wrong answers contributes only to the prediction change rate.
+
+$$
+\Delta\mathrm{Acc}=\frac{C-B}{N},\qquad \mathrm{FlipRate}=\frac{B+C}{N}
+$$
+
+EvalFlow uses 10,000 paired bootstrap draws with replacement for 95% intervals and a two-sided exact McNemar test. Seven of the nine primary comparisons showed significant gains at the 0.05 level after Holm correction. The 18 adjacent comparisons are exploratory. [Paired statistics](src/evalflow/analysis.py) · [Comparisons and alerts](src/evalflow/results.py)
+
+**Exact sampling risk.** With predictions fixed, a simple random sample of $n$ items without replacement contains $b$ regressions and $c$ gains with multivariate hypergeometric probability
+
+$$
+P(b,c)=\frac{\binom{B}{b}\binom{C}{c}\binom{N-B-C}{n-b-c}}{\binom{N}{n}}
+$$
+
+The [implementation](src/evalflow/sampling.py) sums integer weights for $(C-B)(c-b)<0$ before dividing by the total number of subsets. Sample ties are reported separately. Reversal is undefined when the full set is tied. [Exhaustive tests](tests/test_sampling.py)
+
+## Single-GPU workbench
+
+```mermaid
+flowchart LR
+    A[Web / CLI] --> B[SQLite queue]
+    B --> C[GPU worker]
+    C --> D[Verify shards]
+    D --> E[Paired analysis]
+    E --> F[Item review]
+    E --> G[Offline report]
+```
+
+| Component | Implementation |
+|---|---|
+| Model inference | [Transformers](https://github.com/huggingface/transformers) loads the model and tokenizer. [lm-evaluation-harness](https://github.com/EleutherAI/lm-evaluation-harness) provides built-in tasks, continuation scoring and metrics. |
+| Experiment inputs | EvalFlow [pins revisions, checks weights and validates requests](src/evalflow/registry.py), then independently checks predictions from scores. |
+| Execution and recovery | The [queue](src/evalflow/jobs.py) and [worker supervisor](src/evalflow/supervisor.py) manage leases and exclusive GPU access. Resume checks the plan digest, shard SHA-256, item order and scores. |
+| Analysis | Inspect one checkpoint, compare two or filter [three-stage trajectories](src/evalflow/diagnosis.py). The bilingual UI supports bookmarking and controlled reruns. |
+
+![EvalFlow workbench showing checkpoint comparisons and item transitions](docs/images/workbench.png)
+
+### Run locally
+
+The full workbench requires Windows x64, Python 3.11, uv, Node.js 24 and an NVIDIA GPU with CUDA support. Initial setup requires network access.
 
 ```powershell
+git clone https://github.com/fengqing2333/EvalFlow.git
+cd EvalFlow
 uv sync --locked --python 3.11 --extra web
 npm ci --prefix web
 npm run build --prefix web
@@ -85,78 +127,14 @@ npm run build --prefix web
 .venv/Scripts/evalflow serve
 ```
 
-Open the [local workbench](http://127.0.0.1:8787/), go to **New Run → Two-stage pilot**, and pick Pythia-410M with ARC-Easy. Evaluate 10 items at `step10000` and `step143000`; when finished, inspect the 20 predictions under **Comparison**.
+Open the [local workbench](http://127.0.0.1:8787/), select Pythia-410M and ARC-Easy and run a 10-item pilot at 10k and 143k steps. The full study requires additional models and datasets. [Full matrix setup](docs/workbench.md#完整文本实验) · [Custom JSONL](docs/workbench.md#自定义题集与实验) · [Architecture](docs/architecture.md)
 
-For custom item sets, full experiment configuration and export instructions, see the [workbench guide](docs/workbench.md). Local evidence files contain items and per-item scores; share only the public summaries.
+## Reproducibility and limitations
 
----
+- **Public evidence.** Published counts reproduce sampling risks. Verifying per-item changes, trajectories and precision effects requires original runs or fresh inference. Offline demo items are separate from real aggregates. Run `.venv/Scripts/python -m pytest -q` for code checks and synthetic failure cases. [Validation](docs/validation-v4.md) · [CI](.github/workflows/tests.yml)
+- **Interpretation.** Risks are conditional on the item pool and fixed predictions. They cannot guarantee future rankings. Paired intervals exclude training randomness. Correctness changes alone cannot establish knowledge acquisition or forgetting. Multiple-choice scores cover only part of generative ability.
+- **Separate experiments.** The [registry](configs/models) includes single-stage Qwen3-1.7B and Qwen3-4B runs outside the historical matrix. [Cross-family comparisons](scripts/families.py) and [within-family scale analysis](scripts/scale.py) require local records. Training data, scale and tokenizer differences confound cross-family comparisons.
 
-## Evaluation Coverage
+[Core](src/evalflow) · [Scripts](scripts) · [Tests](tests) · [Frontend](web) · [Contributing](CONTRIBUTING.md) · [MIT License](LICENSE)
 
-| Model | Training steps |
-|:---|:---|
-| Pythia-410M, Pythia-2.8B | 10,000 · 50,000 · 143,000 |
-| SmolLM2-1.7B | 125,000 · 2,500,000 · 5,125,000 |
-
-Each model is evaluated on ARC-Easy (2,366 items), HellaSwag (fixed subset of 1,000 items) and OpenBookQA (500 items): **34,794 predictions and 27 checkpoint comparisons** in total. Models are compared only within their own training sequence.
-
-All 126 published rows — sampling sizes 50, 100, 200, 500 and the full set — are generated from the [published counts](examples/sampling_counts.json). Repeated sampling sizes are computed once.
-
-```bash
-python scripts/analyze_sampling.py --all --format csv
-```
-
----
-
-## Scope and Extensions
-
-The table above describes the historical three-model experiment. Its 27 evaluation conditions are frozen as a versioned list in the code, shared by the command-line entry point, the workbench API, the re-summarizer and the auditors; models registered later never join it. The registry also includes single-stage Qwen3-1.7B and Qwen3-4B. Those runs are separate and are not counted into the 34,794 predictions. [Cross-family](scripts/families.py) and [within-family scale](scripts/scale.py) analyses require local run records.
-
-The public counts reproduce sampling probabilities only. Reconstructing individual predictions requires the original runs or fresh inference. To evaluate a compatible model, prepare its local files and declare its revision, weight hashes, architecture, precision and tokenizer in [the registry](configs/models). The workbench also accepts [custom multiple-choice JSONL](docs/workbench.md#自定义题集与实验).
-
----
-
-## Development and Validation
-
-After installing the workbench dependencies, run the tests from the repository root.
-
-```powershell
-.venv/Scripts/python -m pytest -q
-```
-
-| Module | Source | Notes |
-|:---|:---|:---|
-| Scheduling and recovery | [jobs.py](src/evalflow/jobs.py) · [supervisor.py](src/evalflow/supervisor.py) | [Architecture](docs/architecture.md) |
-| Checkpoint comparison | [results.py](src/evalflow/results.py) · [diagnosis.py](src/evalflow/diagnosis.py) | [Trajectory and precision studies](docs/validation-v3.md) |
-| Sampling risk | [sampling.py](src/evalflow/sampling.py) · [analyze_sampling.py](scripts/analyze_sampling.py) | [Reproduction record](docs/validation-v4.md) · [Data and CLI tests](tests/test_sampling_data.py) |
-
-EvalFlow uses [EleutherAI's lm-evaluation-harness](https://github.com/EleutherAI/lm-evaluation-harness) to build evaluation requests and compute the underlying candidate scores. Item-set and protocol freezing, shard recovery, independent per-item re-checking, paired and trajectory statistics, and the sampling-risk computation are implemented in this repository.
-
----
-
-## Repository Structure
-
-```text
-EvalFlow/
-├── .github/workflows/           # CPU-only automated checks (tests.yml)
-├── configs/                     # Model registry (models/) and experiment/item-set configs (experiments/)
-├── docs/                        # Workbench guide, architecture notes, validation records and UI screenshots
-├── examples/                    # Published sampling paired counts (sampling_counts.json)
-├── scripts/                     # Evaluation, recompute, audit and environment-check scripts
-├── src/evalflow/                # Core library (registry / jobs / results / diagnosis / sampling / server, ...)
-├── tests/                       # pytest regression suite (including exhaustive sampling tests)
-├── web/                         # Workbench frontend (Vite + TypeScript)
-├── CONTRIBUTING.md              # Contribution and reproduction guide
-├── LICENSE                      # MIT License
-├── pyproject.toml               # Project metadata and dependency pins
-└── uv.lock                      # uv lock file
-```
-
-Model and item-set caches (`.cache/`), run artifacts (`runs/`, `artifacts/`) and locally imported data (`data/raw/`) are not tracked by Git; scripts download or generate them on first run.
-
----
-
-## Contributing and License
-
-- **Contributing guide**: Issues, suggestions and code contributions are welcome. Please read the [contributing guide](CONTRIBUTING.md) first; it covers environment setup, the pull request workflow, commit message conventions, testing requirements, and data and privacy rules. The guide is written in Chinese with an English summary at the end.
-- **License**: EvalFlow is released under the [MIT License](LICENSE).
+Upstream licenses apply to models and datasets.

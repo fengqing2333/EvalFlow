@@ -2,7 +2,7 @@
 
 # EvalFlow
 
-**面向大语言模型训练检查点的单卡评测系统，支持逐题对照与抽样风险分析**
+**大语言模型训练动态评测与可靠性分析系统**
 
 **简体中文** | [English](README.en.md)
 
@@ -13,71 +13,113 @@
 
 </div>
 
----
+[复算抽样风险](#复算抽样风险) · [实验设计](#实验设计) · [评分与统计方法](#评分与统计方法) · [单卡工作台](#单卡工作台) · [复现与局限](#复现与局限)
 
-EvalFlow 在固定题目、选项顺序和评分规则的条件下运行多选题评测，保存每个候选答案的对数似然。研究者可以逐题比较不同训练阶段的预测，也可以计算抽取部分题目时，两个检查点的排名与全量结果相反的概率。
+训练团队想用 200 道题筛选检查点。**如果新版的准确率更低，该不该回退？** EvalFlow 对齐两个检查点在同一批题上的预测，找出哪些答案变了，再计算随机抽题导致排名反转的概率。
 
-[用 CPU 复算抽样风险](#用-cpu-复算公开结果) · [启动工作台](#启动本地工作台) · [系统架构](docs/architecture.md) · [评测协议](docs/workbench.md#完整文本实验)
+## 同样抽 200 题，排名反转概率相差多大？
 
-## 两次准确率都是 18%，哪些题的答案变了？
+在 ARC-Easy 的 2,366 道题上，Pythia-410M 的 143k 检查点比 10k 和 50k 都好。固定这三次推理结果，每次等概率、无放回抽取 200 题，让两个检查点共用同一子集，得到以下精确概率。
 
-Pythia-410M 在 OpenBookQA 的 500 道题上，训练到 1 万步和 14.3 万步时都答对了 **90 道**。其中，两次都答对的只有 65 道。
+| 训练步数 | 错变对 / 对变错 | 全量准确率差 | 抽样打平 | 抽样排名反转 |
+|---|---:|---:|---:|---:|
+| 10k → 143k | 302 / 169 | +5.62 个百分点 | 1.14% | **2.44%** |
+| 50k → 143k | 167 / 127 | +1.69 个百分点 | 6.54% | **20.72%** |
 
-| 早期 → 末期 | 末期答对 | 末期答错 |
-|---|---:|---:|
-| 早期答对 | 65 | 25 |
-| 早期答错 | 25 | 385 |
+![Pythia-410M 在 ARC-Easy 上两组检查点的排名反转概率。抽取 500 题时分别为 0.05% 和 9.99%，全量时均为零。](docs/images/sampling-risk.png)
 
-25 道题从错变对，另有 25 道从对变错。总分没变，**10% 的题目发生了正误翻转**。这组结果采用零样本、FP16、batch 1，按候选续写的总对数似然评分。仅凭正误变化无法判断模型是否获得或遗忘了知识。
+第二组的准确率差估计得更准，平均绝对误差只有 1.90 个百分点，第一组为 2.39。但第二组全量只差 40 道题，约五分之一的 200 题子集会把领先者判成落后者。**如果筛选依据是变化方向，就要单独看方向出错的风险。**
 
-## 一次评测如何运行
+### 复算抽样风险
 
-1. **固定输入。** 指定模型版本并校验权重，冻结题目 ID、选项、标签和提示模板。
-2. **为每个候选评分。** EvalFlow 按 [lm-evaluation-harness](https://github.com/EleutherAI/lm-evaluation-harness) 的任务定义构造请求，由其 HF 后端计算续写对数似然，再从得分独立复核预测。原始准确率取总分最高项，`acc_norm` 先除以候选文本的字符数，不计额外拼接的分隔空格。并列取第一项。
-3. **单卡执行与恢复。** 后台进程串行处理队列。任务恢复时，先核对实验计划，再逐片验证校验值和预测内容，复用通过检查的分片。
-4. **检查结果。** 单个检查点给出得分摘要，两个检查点支持逐题配对，三个检查点还能查看正误轨迹。例如 `101` 表示早期答对、中期答错、末期重新答对。中英文工作台支持筛选题目和查看候选得分。
-
-![EvalFlow 实验总览。第一行右侧的 OpenBookQA 对照中，两次准确率均为 18%，对变错和错变对各 25 题。](docs/images/workbench.png)
-
----
-
-## 快速开始
-
-克隆仓库后，可以[启动本地工作台](#启动本地工作台)运行模型，也可以[用 CPU 复算公开结果](#用-cpu-复算公开结果)。
-
-```bash
-git clone https://github.com/fengqing2333/EvalFlow.git
-cd EvalFlow
-```
-
-### 用 CPU 复算公开结果
-
-只需 Python 3.11，无需安装第三方依赖、下载模型或准备题集。以下命令从公开的配对计数复算两个对照。
+在仓库根目录运行以下命令。只需 Python 3.11 标准库，无需 GPU、模型权重或题库。
 
 ```bash
 python scripts/analyze_sampling.py
+python -I -S scripts/analyze_sampling.py --all --format csv
 ```
 
-以 Pythia-410M 在 ARC-Easy 上的历史预测为例，从 2,366 道题中等概率、无放回抽取 **200 道题**，两个检查点共用同一批题目。
+第一条复算上表。第二条从 [27 组公开配对计数](examples/sampling_counts.json)生成 [126 行结果](docs/sampling-results.csv)，覆盖 50、100、200、500 题及全量，同一规模只计一次。[数学推导与穷举验证](docs/sampling-risk.md)
 
-| 训练步数 | 错变对 | 对变错 | 全量准确率变化 | 抽样打平概率 | 方向反转概率 |
-|:---|---:|---:|---:|---:|---:|
-| 10k → 143k | 302 | 169 | +5.62 个百分点 | 1.14% | **2.44%** |
-| 50k → 143k | 167 | 127 | +1.69 个百分点 | 6.54% | **20.72%** |
+## 总分不变，模型改答了哪些题？
 
-从 50k 到 143k 步，模型在完整题集上净增 40 道正确答案。若只看 200 题，约五分之一的子集会显示准确率下降。这里的概率只描述固定历史预测下的抽样波动。
+在 OpenBookQA 上，Pythia-410M 训练到 10k 和 143k 步时都答对了 **90/500（18%）**。按题号对齐后，只有 65 道题两次都答对。
 
-[算法实现](src/evalflow/sampling.py) · [穷举测试](tests/test_sampling.py) · [完整结果 CSV](docs/sampling-results.csv) · [计算方法与限制](docs/sampling-risk.md)
+![500 道题中，65 道均对，25 道对变错，25 道错变对，63 道换了错误选项，322 道保留原错误选项。](docs/images/answer-changes.png)
 
----
+- **正误翻转率为 10%**。25 道题从错变对，另有 25 道从对变错，净变化为零。
+- **换项率为 22.6%**。385 道两次都错的题中，63 道换了错误选项，共 113 道题改变了预测。
+- **精度会影响这个例子**。上述结果采用 FP16。对三个阶段各 500 题做 FP32 对照，1,500 组预测中有 4 组换项，末期答对数从 90 变为 91。[精度对照记录](docs/validation-v3.md)
 
-### 启动本地工作台
+## 实验设计
 
-完整工作台目前**仅支持 Windows x64**：`pyproject.toml` 将 uv 环境限定为 `win32 / AMD64`，Linux 和 macOS 暂不支持；[用 CPU 复算公开结果](#用-cpu-复算公开结果)的路径则不限平台。此外还需要 Python 3.11、[uv](https://docs.astral.sh/uv/)、[Node.js 24](https://nodejs.org/) 和支持 CUDA 的 NVIDIA 显卡。首次运行需联网下载依赖、Pythia-410M 权重和 ARC-Easy 题集。
+单张 RTX 4070（12 GB），零样本，FP16，batch 1。每个模型使用三个检查点，在固定题目、选项顺序、标签、模板和评分规则下比较。每个模型与任务组合产生一组首末主比较和两组相邻阶段探索比较。
 
-在仓库根目录打开 PowerShell，运行以下命令。
+| 模型 | 早期 | 中期 | 末期 |
+|---|---:|---:|---:|
+| Pythia-410M、Pythia-2.8B | 10,000 | 50,000 | 143,000 |
+| SmolLM2-1.7B | 125,000 | 2,500,000 | 5,125,000 |
+
+[ARC-Easy](https://huggingface.co/datasets/allenai/ai2_arc) 测试集隔离 10 道试跑题后取 2,366 题，[HellaSwag](https://huggingface.co/datasets/Rowan/hellaswag) 验证集固定抽取 1,000 题，[OpenBookQA](https://huggingface.co/datasets/allenai/openbookqa) 使用 main 测试集全部 500 题。9 个检查点 × 3 个任务，共 **27 个运行条件、34,794 条逐题预测、27 组配对比较**。
+
+![三个模型在三项任务上的原始准确率。各面板按早、中、末三个观测点排列，右侧标注末期百分比。](docs/images/checkpoint-accuracy.png)
+
+横轴按训练阶段等距排列。不同模型的步数不能直接换算成相同的训练量。即使曲线上升，单题也会反复变化。410M 在 ARC-Easy 上有 49 道题呈现 `101`（对、错、对），54 道呈现 `010`（错、对、错）。只看首末两点会漏掉这 103 道题的中间变化。[三阶段轨迹](docs/validation-v3.md)
+
+## 评分与统计方法
+
+**候选续写评分。** 给定题干 $x$，将分隔空格和选项拼成续写 $y$。对它的 $T$ 个 token 累加条件对数概率，只计续写位置。
+
+$$
+S(y\mid x)=\sum_{t=1}^{T}\log P(y_t\mid x,y_{<t})
+$$
+
+`acc` 取总分最高的选项，`acc_norm` 先把总分除以选项原文的字符数，不计额外的分隔空格。两种规则并列时均取首项。[评分复核代码](src/evalflow/engine.py)
+
+**配对比较。** 在 $N$ 道题中，$B$ 道对变错，$C$ 道错变对。两次都错但换了选项的题只影响换项率。
+
+$$
+\Delta\mathrm{Acc}=\frac{C-B}{N},\qquad \mathrm{FlipRate}=\frac{B+C}{N}
+$$
+
+按题配对做 10,000 次有放回 Bootstrap 估计差值的 95% 区间，使用双侧精确 McNemar 检验。对 9 项首末主比较统一做 Holm 校正，其中 7 项提升达到显著性水平 0.05。18 项相邻比较仅用于探索。[配对统计](src/evalflow/analysis.py) · [比较与告警](src/evalflow/results.py)
+
+**精确抽样风险。** 固定历史预测，从 $N$ 题无放回抽取 $n$ 题，其中恰有 $b$ 道对变错、$c$ 道错变对的概率服从多元超几何分布。
+
+$$
+P(b,c)=\frac{\binom{B}{b}\binom{C}{c}\binom{N-B-C}{n-b-c}}{\binom{N}{n}}
+$$
+
+[实现](src/evalflow/sampling.py)按整数累加使 $(C-B)(c-b)<0$ 的组合权重，最后统一除以总组合数。抽样打平单列，全量打平时反转概率无定义。[小规模穷举测试](tests/test_sampling.py)
+
+## 单卡工作台
+
+```mermaid
+flowchart LR
+    A[Web / CLI] --> B[SQLite 队列]
+    B --> C[单卡推理]
+    C --> D[分片校验]
+    D --> E[配对与轨迹分析]
+    E --> F[逐题查看]
+    E --> G[离线汇总]
+```
+
+| 环节 | 实现与分工 |
+|---|---|
+| 模型推理 | [Transformers](https://github.com/huggingface/transformers) 加载模型与分词器，[lm-evaluation-harness](https://github.com/EleutherAI/lm-evaluation-harness) 提供内置任务定义、候选评分与指标 |
+| 实验输入 | EvalFlow [固定版本、校验权重与原生请求](src/evalflow/registry.py)，从候选分数独立复核预测 |
+| 执行与恢复 | [任务队列](src/evalflow/jobs.py)与 [Worker 监管](src/evalflow/supervisor.py)管理租约和 GPU 互斥。恢复时核对计划摘要、分片 SHA-256、题序与得分 |
+| 分析与展示 | 单阶段查看摘要，双阶段逐题对照，三阶段筛选[正误轨迹](src/evalflow/diagnosis.py)。中英文工作台支持收藏和受控复跑 |
+
+![EvalFlow 工作台中的检查点对照与题目转移统计](docs/images/workbench.png)
+
+### 启动与复现
+
+完整工作台需要 Windows x64、Python 3.11、uv、Node.js 24 和支持 CUDA 的 NVIDIA 显卡。首次安装与下载需要联网。
 
 ```powershell
+git clone https://github.com/fengqing2333/EvalFlow.git
+cd EvalFlow
 uv sync --locked --python 3.11 --extra web
 npm ci --prefix web
 npm run build --prefix web
@@ -85,78 +127,14 @@ npm run build --prefix web
 .venv/Scripts/evalflow serve
 ```
 
-打开 [本地工作台](http://127.0.0.1:8787/)，进入 **新建评测 → 两阶段试跑**，选择 Pythia-410M 和 ARC-Easy。用 `step10000` 和 `step143000` 各评测 10 题，完成后在 **对照分析** 中查看 20 条预测。
+打开[本机工作台](http://127.0.0.1:8787/)，在「新建评测」选择 Pythia-410M 和 ARC-Easy，试跑 10k 与 143k 各 10 题。完整实验还需要其余模型与数据。[完整矩阵准备与运行](docs/workbench.md#完整文本实验) · [自定义 JSONL](docs/workbench.md#自定义题集与实验) · [系统架构](docs/architecture.md)
 
-自定义题集、完整实验配置和导出说明见[工作台指南](docs/workbench.md)。本机证据文件包含题目和逐题得分，对外分享请使用公开汇总。
+## 复现与局限
 
----
+- **证据范围**。公开计数支持抽样概率复算。验证逐题换项、三阶段轨迹及精度差异需要原始运行记录或重新推理。离线演示题与真实汇总分开。运行 `.venv/Scripts/python -m pytest -q` 检查代码与合成故障用例。[复算记录](docs/validation-v4.md) · [CI](.github/workflows/tests.yml)
+- **统计边界**。抽样概率只适用于给定题库与固定预测，不能预先保证新检查点的风险。配对区间未覆盖训练随机性。正误轨迹无法单独证明知识获得或遗忘，选择题也无法衡量全部生成能力。
+- **扩展实验**。[注册表](configs/models)还收录单阶段 Qwen3-1.7B 和 Qwen3-4B，单独统计。[跨家族](scripts/families.py)与[族内规模](scripts/scale.py)分析依赖本机记录。跨家族差异同时受训练数据、规模和分词器等因素影响。
 
-## 实验覆盖范围
+[核心源码](src/evalflow) · [实验脚本](scripts) · [测试](tests) · [前端](web) · [贡献指南](CONTRIBUTING.md) · [MIT 许可](LICENSE)
 
-| 模型 | 训练步数 |
-|:---|:---|
-| Pythia-410M、Pythia-2.8B | 10,000 · 50,000 · 143,000 |
-| SmolLM2-1.7B | 125,000 · 2,500,000 · 5,125,000 |
-
-每个模型分别评测 ARC-Easy（2,366 题）、HellaSwag（固定子集 1,000 题）和 OpenBookQA（500 题）。共 **34,794 条预测、27 组检查点对照**。各模型在自己的训练序列内比较。
-
-从[公开计数](examples/sampling_counts.json)生成全部 126 行结果，包含 50、100、200、500 题及全量抽样。重复的抽样规模只计算一次。
-
-```bash
-python scripts/analyze_sampling.py --all --format csv
-```
-
----
-
-## 实验边界与扩展
-
-上表对应历史三模型实验：27 个评测条件已在代码中固化为版本化清单，命令行入口、工作台接口、重新汇总与审计共用同一份，后加入的注册模型不会改变它。注册表还收录了单阶段的 Qwen3-1.7B 和 Qwen3-4B，其预测单独统计，不计入上述 34,794 条。[跨家族比较](scripts/families.py)与[族内规模分析](scripts/scale.py)需要本机运行记录。
-
-公开计数可以复算抽样概率。还原逐题预测需要原始运行记录或重新推理。接入兼容模型时，需准备本机资源，并在[模型注册表](configs/models)声明版本、权重摘要、架构、精度和分词器。工作台也支持[导入自定义 JSONL 单选题](docs/workbench.md#自定义题集与实验)。
-
----
-
-## 开发与验证
-
-安装工作台依赖后，在仓库根目录运行测试。
-
-```powershell
-.venv/Scripts/python -m pytest -q
-```
-
-| 模块 | 源码 | 说明 |
-|:---|:---|:---|
-| 任务调度与恢复 | [jobs.py](src/evalflow/jobs.py) · [supervisor.py](src/evalflow/supervisor.py) | [系统架构](docs/architecture.md) |
-| 检查点对照 | [results.py](src/evalflow/results.py) · [diagnosis.py](src/evalflow/diagnosis.py) | [轨迹与精度实验](docs/validation-v3.md) |
-| 抽样风险 | [sampling.py](src/evalflow/sampling.py) · [analyze_sampling.py](scripts/analyze_sampling.py) | [复现记录](docs/validation-v4.md) · [数据与命令行测试](tests/test_sampling_data.py) |
-
-EvalFlow 使用 [EleutherAI 的 lm-evaluation-harness](https://github.com/EleutherAI/lm-evaluation-harness) 构造评测请求并计算底层候选得分；题集与协议冻结、分片恢复、逐题独立复核、配对与轨迹统计、抽样风险计算由本仓库实现。
-
----
-
-## 仓库目录结构
-
-```text
-EvalFlow/
-├── .github/workflows/           # CPU 自动化检查（tests.yml）
-├── configs/                     # 模型注册表（models/）与实验、题集配置（experiments/）
-├── docs/                        # 工作台指南、架构说明、验证记录与界面截图
-├── examples/                    # 公开抽样配对计数（sampling_counts.json）
-├── scripts/                     # 评测、复算、审计与环境检查脚本
-├── src/evalflow/                # 核心库（registry / jobs / results / diagnosis / sampling / server 等）
-├── tests/                       # pytest 回归测试（含抽样穷举测试）
-├── web/                         # 工作台前端（Vite + TypeScript）
-├── CONTRIBUTING.md              # 贡献与复现规范
-├── LICENSE                      # MIT 开源许可证
-├── pyproject.toml               # 项目元数据与依赖锁定
-└── uv.lock                      # uv 锁文件
-```
-
-模型权重与题集缓存（`.cache/`）、运行产物（`runs/`、`artifacts/`）与本地导入数据（`data/raw/`）不纳入 Git 版本控制，由脚本在首次运行时下载或生成。
-
----
-
-## 贡献与开源许可
-
-- **贡献指南**：欢迎提交问题、建议和代码，开始之前请阅读[贡献指南](CONTRIBUTING.md)，其中说明了开发环境搭建、提交流程、提交信息格式、测试要求以及数据和隐私约定。
-- **开源许可**：本项目采用 [MIT License](LICENSE) 开源。
+模型和数据集遵循各自的上游许可。
