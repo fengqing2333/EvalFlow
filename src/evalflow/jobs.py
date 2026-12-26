@@ -215,11 +215,15 @@ def update(j, **kw):
 
 
 def shard(folder, plan, i):
+    return checked(folder, plan, i, digest(plan))
+
+
+def checked(folder, plan, i, identity):
     size = plan["protocol"]["shard"]
     expected = plan["samples"][i : i + size]
     path = folder / f"{i}.json"
     receipt = load(folder / f"{i}.ok")
-    check(receipt == [digest(plan), checksum(path)], "Bad shard receipt")
+    check(receipt == [identity, checksum(path)], "Bad shard receipt")
     rows = load(path)
     validate_rows(expected, rows)
     check([r["id"] for r in expected] == [r["id"] for r in rows], "Order changed")
@@ -229,9 +233,11 @@ def shard(folder, plan, i):
 def collect(folder):
     p = load(folder / "plan.json")
     check(digest(p["samples"]) == p["manifest"], "Manifest mismatch")
+    # Hashing the whole plan costs more than checking one shard: once per run.
+    identity = digest(p)
     rows = []
     for i in range(0, len(p["samples"]), p["protocol"]["shard"]):
-        rows.extend(shard(folder, p, i))
+        rows.extend(checked(folder, p, i, identity))
     return p, rows
 
 

@@ -45,8 +45,8 @@ with sync_playwright() as p:
         assert page.evaluate("document.documentElement.scrollWidth<=innerWidth+1")
     click("实验总览")
     assert not errors, errors
-    # The workbench defaults to English since v4.2.1; sweep every view in
-    # English as well (navigation by position, labels stay language-free).
+    # Sweep every view in English as well: the default language changed
+    # across v4.2.x. Navigate by position; labels stay language-free.
     en = browser.new_page(offline=offline)
     en.add_init_script("try{localStorage.setItem('evalflow-lang','en')}catch(e){}")
     en.on("pageerror", lambda e: errors.append(str(e)))

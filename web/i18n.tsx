@@ -167,7 +167,7 @@ const codesEn: Any = {
   "001": "Only late",
   "100": "Wrong from mid",
   "110": "Wrong late",
-  "101": "Recovered at mid",
+  "101": "Recovered late",
   "010": "Only mid",
 };
 export function useCodes() {

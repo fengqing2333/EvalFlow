@@ -32,6 +32,8 @@ export const phases: Any = {
   validating: "最终校验",
 };
 export const shortTask = (name, labels) => labels[name] || name.slice(0, 10);
+const precision = (dtype) =>
+  ({ float16: "FP16", float32: "FP32", bfloat16: "BF16" }[dtype] || dtype);
 
 export function Health({ health, error }) {
   const { t } = useLang();
@@ -323,7 +325,7 @@ export function Designer({ catalog, sets, post, labels }) {
           >
             {(catalog.dtypes?.[cfg.model] || ["float16"]).map((d) => (
               <option key={d} value={d}>
-                {{ float16: "FP16", float32: "FP32", bfloat16: "BF16" }[d] || d}
+                {precision(d)}
               </option>
             ))}
           </select>
@@ -389,7 +391,7 @@ export function Designer({ catalog, sets, post, labels }) {
           <p>
             {t("相对默认配置　", "Versus defaults　")}
             {[
-              cfg.dtype !== "float16" ? "FP32" : "",
+              cfg.dtype !== "float16" ? precision(cfg.dtype) : "",
               cfg.shard !== 50 ? t("分片 ", "shard ") + cfg.shard : "",
               cfg.seed !== 42 ? t("种子 ", "seed ") + cfg.seed : "",
             ]

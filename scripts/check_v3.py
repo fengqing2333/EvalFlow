@@ -83,8 +83,8 @@ def test(p, channel, offline):
         click("实验报告")
         check_layout()
     assert not errors, errors
-    # English pass: the workbench defaults to English since v4.2.1. Sweep
-    # every view by position and assert no page errors or overflow.
+    # English pass: the default language changed across v4.2.x, so do not
+    # rely on it. Sweep every view by position, asserting no errors or overflow.
     en = browser.new_page(offline=offline, viewport={"width": 1440, "height": 940})
     en.add_init_script("try{localStorage.setItem('evalflow-lang','en')}catch(e){}")
     en.on("pageerror", lambda exc: errors.append(str(exc)))
