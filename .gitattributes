@@ -1,1 +1,5 @@
+# uv.lock and src/evalflow are hashed into plans and experiment fingerprints
+# (core.freeze, registry.freeze, experiments.fingerprint): keep their bytes
+# identical in every checkout instead of following the local autocrlf.
+* text=auto eol=lf
 docs/report.html -text -diff linguist-generated=true
