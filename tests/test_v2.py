@@ -180,36 +180,37 @@ def test_shard_corruption_and_reconstruction(isolated, tmp_path):
         q.collect(folder)
 
 
-def test_collect_rejects_shards_of_a_replaced_plan(isolated):
+def test_collect_rejects_shards_of_a_replaced_plan(isolated, monkeypatch):
     """A plan swap with its own valid manifest cannot adopt the old shards."""
     from evalflow.core import checksum, digest, save
 
     base = q.root / "job"
 
     def write(samples):
-        plan = dict(protocol=dict(shard=2), samples=samples, manifest=digest(samples))
+        plan = dict(protocol=dict(shard=1), samples=samples, manifest=digest(samples))
         save(base / "plan.json", plan)
         return plan
 
     rows = [dict(id=str(i), choices=["x", "y"], gold=1, prompt="q") for i in range(4)]
     plan = write(rows)
-    for i in (0, 2):
-        scored = [
-            dict(
-                r,
-                prediction=1,
-                norm_prediction=1,
-                correct=1,
-                norm_correct=1,
-                acc=1,
-                acc_norm=1,
-                raw=[[-2], [-1]],
-            )
-            for r in rows[i : i + 2]
-        ]
-        save(base / f"{i}.json", scored)
+    for i in range(4):
+        scored = dict(
+            rows[i],
+            prediction=1,
+            norm_prediction=1,
+            correct=1,
+            norm_correct=1,
+            acc=1,
+            acc_norm=1,
+            raw=[[-2], [-1]],
+        )
+        save(base / f"{i}.json", [scored])
         save(base / f"{i}.ok", [digest(plan), checksum(base / f"{i}.json")])
+    # The whole plan is hashed once per run (manifest and identity), not per shard.
+    calls = []
+    monkeypatch.setattr(q, "digest", lambda value: calls.append(1) or digest(value))
     assert [r["id"] for r in q.collect(base)[1]] == ["0", "1", "2", "3"]
+    assert len(calls) == 2
     write([dict(r, prompt="changed") for r in rows])
     with pytest.raises(ValueError, match="receipt"):
         q.collect(base)

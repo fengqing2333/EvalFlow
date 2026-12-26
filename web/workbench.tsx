@@ -32,8 +32,12 @@ export const phases: Any = {
   validating: "最终校验",
 };
 export const shortTask = (name, labels) => labels[name] || name.slice(0, 10);
-const precision = (dtype) =>
-  ({ float16: "FP16", float32: "FP32", bfloat16: "BF16" }[dtype] || dtype);
+const PRECISION = new Map([
+  ["float16", "FP16"],
+  ["float32", "FP32"],
+  ["bfloat16", "BF16"],
+]);
+const precision = (dtype) => PRECISION.get(dtype) ?? dtype;
 
 export function Health({ health, error }) {
   const { t } = useLang();

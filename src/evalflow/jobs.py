@@ -215,10 +215,11 @@ def update(j, **kw):
 
 
 def shard(folder, plan, i):
-    return checked(folder, plan, i, digest(plan))
+    return read_shard(folder, plan, i, digest(plan))
 
 
-def checked(folder, plan, i, identity):
+def read_shard(folder, plan, i, identity):
+    """Rows of one validated shard. identity is digest(plan) for this plan."""
     size = plan["protocol"]["shard"]
     expected = plan["samples"][i : i + size]
     path = folder / f"{i}.json"
@@ -237,7 +238,7 @@ def collect(folder):
     identity = digest(p)
     rows = []
     for i in range(0, len(p["samples"]), p["protocol"]["shard"]):
-        rows.extend(checked(folder, p, i, identity))
+        rows.extend(read_shard(folder, p, i, identity))
     return p, rows
 
 
